@@ -25,6 +25,17 @@
       ]
     },
     {
+      "id": "wild-houses",
+      "directory": "Kizuna-Meridian-Wild-Houses",
+      "project": "kizuna-meridian-wild-houses",
+      "kz": {"branch": "main",
+        "gametest": [{"task": ":runGametest", "runDirectory": "build/{name}", "arguments": ["-PgametestRunDir=build/{name}"]}],
+        "client": {"settlements": {"task": ":runClientGametest", "runDirectory": "build/{name}", "arguments": ["-PclienttestRunDir=build/{name}"], "ok": {"screenshots": "build/{name}/screenshots"}}}},
+      "modules": [
+        {"path": "", "candidate": "mod", "runtime": "mod", "coordinate": "dev.kizuna.meridian.wildhouses:kizuna-meridian-wild-houses"}
+      ]
+    },
+    {
       "id": "qi-variants",
       "directory": "Kizuna-Meridian-Qi-Variants-Addon",
       "project": "kizuna-meridian-qi-variants-addon",
