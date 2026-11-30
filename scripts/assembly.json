@@ -1,5 +1,5 @@
 {
-  "description": "Kizuna 工作区统一装配清单：仓库按跨仓构建顺序排列。directory 为相对代码根目录的仓库目录，project 为根工程名（也是产物文件名前缀）；模块 path 为空表示根工程。candidate 是 Windows 候选的装入方式，runtime 是 full-assembly.gradle 的开发运行装入方式，ownProjects 列出同仓内仍按文件装入该模块的子工程，coordinate 是模块自身的真实坐标，以源码组合时 includeSource 总是一并登记替换（已列出的坐标仍排在前面）。kz 是给 Kizuna-remote-session/scripts/kz 看的测试约定，Gradle 不读、不影响任何产物：branch 主分支名；test 单测和构建的任务（缺省 test build）；testFixtures 除安装 JAR 外还要放进本机 JAR 仓的测试夹具 JAR 所在模块；gametest 各 GameTest 的任务、运行目录（相对仓目录）和参数；client 各客户端验收的任务、参数、运行目录、world（先跑一次 GameTest 留下世界）、originSelection（这一项要进世界时弹选出身界面；不写就由 kz 在运行目录的配置里关掉，免得挡住别的验收）和判成败的办法 ok（report 结果文件首行 success=true，log 日志里出现的标志，screenshots 只出截图给人看）。运行目录和参数里的 {name} 由 kz 起名，{eula} 是 kz 备好的 eula.txt。",
+  "description": "Kizuna 工作区统一装配清单：仓库按跨仓构建顺序排列。directory 为相对代码根目录的仓库目录，project 为根工程名（也是产物文件名前缀）；模块 path 为空表示根工程。candidate 是发布包与 Windows 候选的装入方式（mod、data-mod 两端都装；server-mod 是只给专用服务器的包：同仓 client 包是 environment client、自带单机内置服务器逻辑，专用服务器上它被跳过，由这个同 ID、environment server 的包顶上，发布包放 server-overrides，Windows 客户端实例不装；library、named-library 只作嵌套库），runtime 是 full-assembly.gradle 的开发运行装入方式，ownProjects 列出同仓内仍按文件装入该模块的子工程，coordinate 是模块自身的真实坐标，以源码组合时 includeSource 总是一并登记替换（已列出的坐标仍排在前面）。kz 是给 Kizuna-remote-session/scripts/kz 看的测试约定，Gradle 不读、不影响任何产物：branch 主分支名；test 单测和构建的任务（缺省 test build）；testFixtures 除安装 JAR 外还要放进本机 JAR 仓的测试夹具 JAR 所在模块；gametest 各 GameTest 的任务、运行目录（相对仓目录）和参数；client 各客户端验收的任务、参数、运行目录、world（先跑一次 GameTest 留下世界）、originSelection（这一项要进世界时弹选出身界面；不写就由 kz 在运行目录的配置里关掉，免得挡住别的验收）和判成败的办法 ok（report 结果文件首行 success=true，log 日志里出现的标志，screenshots 只出截图给人看）。运行目录和参数里的 {name} 由 kz 起名，{eula} 是 kz 备好的 eula.txt。",
   "version": "0.1.0",
   "repositories": [
     {
@@ -95,7 +95,7 @@
       "project": "bs3d-vanilla-addon",
       "kz": {"branch": "main"},
       "modules": [
-        {"path": "server", "runtime": "mod"},
+        {"path": "server", "candidate": "server-mod", "runtime": "mod"},
         {"path": "client", "candidate": "mod", "runtime": "mod"}
       ]
     },
@@ -105,7 +105,7 @@
       "project": "bs3d-pocket-addon",
       "kz": {"branch": "master", "client": {"e-page": {"task": ":client:runSmoke", "arguments": ["-PsmokeMode=integrated", "-PsmokeRun={name}"], "runDirectory": "build/smoke/{name}/client", "ok": {"log": "POCKET_SMOKE_OK"}}}},
       "modules": [
-        {"path": "server", "runtime": "mod"},
+        {"path": "server", "candidate": "server-mod", "runtime": "mod"},
         {"path": "client", "candidate": "mod", "runtime": "mod"}
       ]
     },
@@ -115,7 +115,7 @@
       "project": "bs3d-weights-addon",
       "kz": {"branch": "main"},
       "modules": [
-        {"path": "server", "runtime": "mod"},
+        {"path": "server", "candidate": "server-mod", "runtime": "mod"},
         {"path": "client", "candidate": "mod", "runtime": "mod"}
       ]
     },
