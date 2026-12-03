@@ -56,6 +56,10 @@ Wiki 正文唯一编辑来源为 `docs/wiki/`，发布方式见[文档维护](do
 
 其他 Kizuna 仓按目录名互相找依赖，本仓的 `scripts/workspace.gradle` 和 `scripts/assembly.json` 是这套约定的来源。不用维护者的 kz 脚本也能构建和测试：`scripts/siblings.py` 会克隆缺的兄弟仓并编好编译要读的 JAR，做法见 [CONTRIBUTING.md](CONTRIBUTING.md)。
 
+## 友情链接
+
+- [经脉导书（MeridianGuide）](https://github.com/JiYe9178/MeridianGuide)：JiYe9178 写的客户端玩家指南。进世界按 J 翻阅修炼入门、医疗与伤势、身体与真元、行走江湖；只装在客户端，服务器不用装。
+
 ## 许可
 
 原创代码与文档采用 **[PolyForm Noncommercial 1.0.0](LICENSE)**，只允许该许可证规定的用途。商业用途需另行获得权利人的授权。
