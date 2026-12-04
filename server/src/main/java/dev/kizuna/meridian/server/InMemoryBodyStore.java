@@ -221,6 +221,30 @@ public final class InMemoryBodyStore implements BodyTransactionStore, BodySnapsh
     public synchronized EnvironmentQiSource drawEnvironmentSource(String sourceId, long expectedRevision,
                                                                   TimeCursor from, TimeCursor until,
                                                                   QiInventory drawn) {
+        // 区域和默认账户两份候选都算完才发布，任一步失败两边保持原样，总账不变。
+        EnvironmentQiSource updated = prepareEnvironmentDebit(sourceId, expectedRevision, from, until, drawn);
+        QiInventory released = QiAccounting.credit(environmentQi, drawn);
+        sources.put(sourceId, updated);
+        environmentQi = released;
+        return updated;
+    }
+
+    /**
+     * 可信宿主在 [from, until) 内从区域取走 taken，交给店外的持有方（例如别的宿主托管的身体），返回已提交来源。
+     * 和 drawEnvironmentSource 一样校验库存、占共享速率，但取出量不进默认释放账户：这是 creditEnvironmentSource 的反向，
+     * 持有方以后经外部释放把元交回区域。守恒的口径是「区域 + 默认账户 + 店外持有」之和不变；调用方负责取走 ID 去重。
+     */
+    public synchronized EnvironmentQiSource takeEnvironmentSource(String sourceId, long expectedRevision,
+                                                                  TimeCursor from, TimeCursor until,
+                                                                  QiInventory taken) {
+        // 只有区域一份候选，校验全部通过才发布；默认账户不动。
+        EnvironmentQiSource updated = prepareEnvironmentDebit(sourceId, expectedRevision, from, until, taken);
+        sources.put(sourceId, updated);
+        return updated;
+    }
+
+    private EnvironmentQiSource prepareEnvironmentDebit(String sourceId, long expectedRevision,
+                                                        TimeCursor from, TimeCursor until, QiInventory amount) {
         // 与身体事务共用监视器：先查来源和版本，取用会改变其他身体看到的库存与速率。
         if (transactionOpen) {
             throw MeridianErrors.inconsistent(Host.NESTED_TRANSACTION);
@@ -232,14 +256,8 @@ public final class InMemoryBodyStore implements BodyTransactionStore, BodySnapsh
         if (source.getRevision() != expectedRevision) {
             throw MeridianErrors.rejectIntake(FailureCode.ENVIRONMENT_REVISION_CONFLICT);
         }
-        MeridianErrors.required(drawn, MeridianErrors.Environment.INVENTORY_REQUIRED);
-
-        // 区域和默认账户两份候选都算完才发布，任一步失败两边保持原样，总账不变。
-        EnvironmentQiSource updated = EnvironmentAbsorption.draw(source, from, until, drawn);
-        QiInventory released = QiAccounting.credit(environmentQi, drawn);
-        sources.put(sourceId, updated);
-        environmentQi = released;
-        return updated;
+        MeridianErrors.required(amount, MeridianErrors.Environment.INVENTORY_REQUIRED);
+        return EnvironmentAbsorption.draw(source, from, until, amount);
     }
 
     /**

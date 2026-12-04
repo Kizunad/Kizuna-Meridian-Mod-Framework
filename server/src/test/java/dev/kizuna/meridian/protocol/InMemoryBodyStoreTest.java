@@ -303,6 +303,89 @@ public class InMemoryBodyStoreTest {
         assertEquals(1, store.drawEnvironmentSource("region", 0, time(0), time(1000), half).getRevision());
     }
 
+    @Test
+    public void takesLeaveTheReleasedAccountAloneAndBalanceWithExternalHolders() {
+        // 取走 2 元交给店外持有方：区域少 2，默认账户不动，区域 + 默认账户 + 店外持有之和不变；占速率同取用。
+        QiInventory stock = inventory(new Qi(Qi.QiAttribute.WOOD, 6, .01), new Qi(Qi.QiAttribute.FIRE, 2, .01));
+        EnvironmentQiSource initial = source(stock);
+        QiInventory parked = inventory(new Qi(Qi.QiAttribute.WOOD, .25, .01));
+        var store = new InMemoryBodyStore(List.of(), List.of(), parked, List.of(initial));
+        QiInventory taken = inventory(new Qi(Qi.QiAttribute.WOOD, 1.5, .01), new Qi(Qi.QiAttribute.FIRE, .5, .01));
+        double ledgerBefore = stock.totalQi() + parked.totalQi();
+
+        EnvironmentQiSource afterTake = store.takeEnvironmentSource("region", 0, time(0), time(1000), taken);
+        assertEquals(1, afterTake.getRevision());
+        assertEquals(inventory(new Qi(Qi.QiAttribute.WOOD, 4.5, .01), new Qi(Qi.QiAttribute.FIRE, 1.5, .01)),
+                BodyProtobuf.fromInventory(afterTake.getInventory()));
+        assertEquals(parked, store.environmentQi());
+        double held = taken.totalQi();
+        assertEquals(ledgerBefore, regionQi(store) + store.environmentQi().totalQi() + held, 1e-12);
+        assertEquals(List.of(usage(0, 500, 3), usage(500, 1000, 2)), afterTake.getUsageList());
+        assertEquals(initial.getValidUntil(), afterTake.getValidUntil());
+
+        // 和取用、入账、归位混着用：取用把元挪进默认账户，归位挪回区域，持有方把取走的交回，三者之和始终不变。
+        QiInventory drawn = inventory(new Qi(Qi.QiAttribute.WOOD, .5, .01));
+        store.drawEnvironmentSource("region", 1, time(1000), time(2000), drawn);
+        assertEquals(ledgerBefore, regionQi(store) + store.environmentQi().totalQi() + held, 1e-12);
+        store.transferReleasedToSource("region", drawn);
+        assertEquals(ledgerBefore, regionQi(store) + store.environmentQi().totalQi() + held, 1e-12);
+        store.creditEnvironmentSource("region", taken);
+        held -= taken.totalQi();
+        assertEquals(ledgerBefore, regionQi(store) + store.environmentQi().totalQi() + held, 1e-12);
+        assertEquals(stock, BodyProtobuf.fromInventory(store.environmentSource("region").orElseThrow().getInventory()));
+        assertEquals(parked, store.environmentQi());
+
+        // 存档恢复只还原已提交的库存和曲线，不重放取走。
+        var restored = new InMemoryBodyStore(List.of(), store.receipts(), store.environmentQi(), store.environmentSources());
+        assertEquals(store.environmentSource("region").orElseThrow(), restored.environmentSource("region").orElseThrow());
+        assertEquals(parked, restored.environmentQi());
+    }
+
+    @Test
+    public void takesRejectOverdraftStaleRevisionOverRateAndNestingWithoutPartialWrites() {
+        // 每种拒绝都让区域、曲线和默认账户保持原样，下一次合法取走照常成功。
+        QiInventory stock = inventory(new Qi(Qi.QiAttribute.WOOD, 1, .01));
+        EnvironmentQiSource initial = source(stock);
+        var store = new InMemoryBodyStore(List.of(), List.of(), QiInventory.empty(), List.of(initial));
+        QiInventory one = inventory(new Qi(Qi.QiAttribute.WOOD, 1, .01));
+        QiInventory half = inventory(new Qi(Qi.QiAttribute.WOOD, .5, .01));
+
+        assertEquals(MeridianErrors.TransportRejectionReason.INSUFFICIENT_QI, assertThrows(MeridianErrors.TransportRejected.class,
+                () -> store.takeEnvironmentSource("region", 0, time(0), time(2000),
+                        inventory(new Qi(Qi.QiAttribute.WOOD, 2, .01)))).reason());
+        assertEquals(MeridianErrors.TransportRejectionReason.INSUFFICIENT_QI, assertThrows(MeridianErrors.TransportRejected.class,
+                () -> store.takeEnvironmentSource("region", 0, time(0), time(1000),
+                        inventory(new Qi(Qi.QiAttribute.WATER, .5, .01)))).reason());
+        assertEquals(FailureCode.ENVIRONMENT_BUDGET_EXCEEDED, assertThrows(MeridianErrors.IntakeRejected.class,
+                () -> store.takeEnvironmentSource("region", 0, time(0), time(250), one)).code());
+        assertEquals(FailureCode.ENVIRONMENT_REVISION_CONFLICT, assertThrows(MeridianErrors.IntakeRejected.class,
+                () -> store.takeEnvironmentSource("region", 1, time(0), time(1000), half)).code());
+        assertEquals(FailureCode.ENVIRONMENT_UNAVAILABLE, assertThrows(MeridianErrors.IntakeRejected.class,
+                () -> store.takeEnvironmentSource("missing", 0, time(0), time(1000), half)).code());
+        assertEquals(FailureCode.ENVIRONMENT_INTERVAL_INVALID, assertThrows(MeridianErrors.IntakeRejected.class,
+                () -> store.takeEnvironmentSource("region", 0, time(500), time(500), half)).code());
+        assertThrows(IllegalArgumentException.class,
+                () -> store.takeEnvironmentSource("region", 0, time(0), time(1000), QiInventory.empty()));
+        assertEquals(initial, store.environmentSource("region").orElseThrow());
+        assertEquals(QiInventory.empty(), store.environmentQi());
+
+        // 身体事务回调里取走会被外层暂存覆盖，必须拒绝。
+        BodySnapshot body = ProtocolFixtures.snapshot(Realm.WANDERING_QI);
+        var withBody = new InMemoryBodyStore(List.of(body), List.of(), QiInventory.empty(), List.of(initial));
+        assertThrows(IllegalStateException.class, () -> withBody.transact(body.id(),
+                transaction -> withBody.takeEnvironmentSource("region", 0, time(0), time(1000), half)));
+        assertEquals(initial, withBody.environmentSource("region").orElseThrow());
+
+        // 失败没有消耗版本：同一预期版本的合法取走成功，默认账户仍是空的。
+        assertEquals(1, store.takeEnvironmentSource("region", 0, time(0), time(1000), half).getRevision());
+        assertEquals(QiInventory.empty(), store.environmentQi());
+    }
+
+    private static double regionQi(InMemoryBodyStore store) {
+        // 区域库存的总元数。
+        return BodyProtobuf.fromInventory(store.environmentSource("region").orElseThrow().getInventory()).totalQi();
+    }
+
     private static EnvironmentQiUsage usage(long startedMillis, long endedMillis, double qiPerSecond) {
         // 曲线分段只比较时间边界和速率，便于直接对照合并结果。
         return EnvironmentQiUsage.newBuilder().setStartedMillis(startedMillis).setEndedMillis(endedMillis)
