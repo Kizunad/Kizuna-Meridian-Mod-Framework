@@ -131,42 +131,92 @@ public final class BodyCommandHandler<C> {
 
     public byte[] handle(C trustedContext, byte[] payload) {
         // 普通协议入口不接受客户端宣称命中；接触事件必须由可信宿主单独提交。
-        return handle(trustedContext, payload, Entry.NORMAL);
+        return handleBytes(trustedContext, payload, Entry.NORMAL);
+    }
+
+    /** handle 的对象版：不编解码，校验与分入口检查和字节版相同。 */
+    public MeridianMessages.ResponseEnvelope handle(C trustedContext, MeridianMessages.RequestEnvelope request) {
+        return handleObject(trustedContext, request, Entry.NORMAL);
     }
 
     public byte[] handleCapturedQi(C trustedContext, byte[] payload) {
         // 仅供已完成权威碰撞检查的宿主调用，仍经过身份、私有策略与原子事务。
-        return handle(trustedContext, payload, Entry.CAPTURE);
+        return handleBytes(trustedContext, payload, Entry.CAPTURE);
+    }
+
+    /** handleCapturedQi 的对象版：不编解码，校验与分入口检查和字节版相同。 */
+    public MeridianMessages.ResponseEnvelope handleCapturedQi(C trustedContext, MeridianMessages.RequestEnvelope request) {
+        return handleObject(trustedContext, request, Entry.CAPTURE);
     }
 
     public byte[] handleHealthEffect(C trustedContext, byte[] payload) {
         // 宿主确认攻击或治疗来源后使用此入口；不注册成接受玩家自报剂量的网络处理器。
-        return handle(trustedContext, payload, Entry.HEALTH);
+        return handleBytes(trustedContext, payload, Entry.HEALTH);
+    }
+
+    /** handleHealthEffect 的对象版：不编解码，校验与分入口检查和字节版相同。 */
+    public MeridianMessages.ResponseEnvelope handleHealthEffect(C trustedContext, MeridianMessages.RequestEnvelope request) {
+        return handleObject(trustedContext, request, Entry.HEALTH);
     }
 
     public byte[] handleAddonProgress(C trustedContext, byte[] payload) {
         // 可信附属校验进度含义后提交；普通网络不能调用此入口写解锁事实。
-        return handle(trustedContext, payload, Entry.PROGRESS);
+        return handleBytes(trustedContext, payload, Entry.PROGRESS);
+    }
+
+    /** handleAddonProgress 的对象版：不编解码，校验与分入口检查和字节版相同。 */
+    public MeridianMessages.ResponseEnvelope handleAddonProgress(C trustedContext, MeridianMessages.RequestEnvelope request) {
+        return handleObject(trustedContext, request, Entry.PROGRESS);
     }
 
     public byte[] handleActivity(C trustedContext, byte[] payload) {
         // 只由可信附属策略调用；网络层不能把客户端计划转交此入口。
-        return handle(trustedContext, payload, Entry.ACTIVITY);
+        return handleBytes(trustedContext, payload, Entry.ACTIVITY);
+    }
+
+    /** handleActivity 的对象版：不编解码，校验与分入口检查和字节版相同。 */
+    public MeridianMessages.ResponseEnvelope handleActivity(C trustedContext, MeridianMessages.RequestEnvelope request) {
+        return handleObject(trustedContext, request, Entry.ACTIVITY);
     }
 
     public byte[] handleModuleTags(C trustedContext, byte[] payload) {
         // 可信宿主核对内容模板后补齐标签；身份、私有策略和回执仍走普通命令事务。
-        return handle(trustedContext, payload, Entry.MODULE_TAGS);
+        return handleBytes(trustedContext, payload, Entry.MODULE_TAGS);
+    }
+
+    /** handleModuleTags 的对象版：不编解码，校验与分入口检查和字节版相同。 */
+    public MeridianMessages.ResponseEnvelope handleModuleTags(C trustedContext, MeridianMessages.RequestEnvelope request) {
+        return handleObject(trustedContext, request, Entry.MODULE_TAGS);
     }
 
     public byte[] handleTrainingGrowth(C trustedContext, byte[] payload) {
         // 可信宿主确认「这个身体此前练过」的事实后抬高训练成长；身份、私有策略和回执仍走普通命令事务。
-        return handle(trustedContext, payload, Entry.TRAINING);
+        return handleBytes(trustedContext, payload, Entry.TRAINING);
     }
 
-    private byte[] handle(C trustedContext, byte[] payload, Entry entry) {
-        // 解析失败不进入业务异常分支，避免从不可信字节伪造关联 ID 或调用宿主。
+    /** handleTrainingGrowth 的对象版：不编解码，校验与分入口检查和字节版相同。 */
+    public MeridianMessages.ResponseEnvelope handleTrainingGrowth(C trustedContext, MeridianMessages.RequestEnvelope request) {
+        return handleObject(trustedContext, request, Entry.TRAINING);
+    }
+
+    private byte[] handleBytes(C trustedContext, byte[] payload, Entry entry) {
+        // 解析失败不进入业务异常分支，避免从不可信字节伪造关联 ID 或调用宿主；解码时已做请求校验。
         var request = MeridianProtocol.decodeRequest(payload);
+        return MeridianProtocol.encodeResponse(handle(trustedContext, request, entry));
+    }
+
+    private MeridianMessages.ResponseEnvelope handleObject(C trustedContext, MeridianMessages.RequestEnvelope request,
+                                                           Entry entry) {
+        // 收对象就没有解码这一步，版本与意图校验在这里显式做，校验不过照样抛异常、不进业务分支。
+        MeridianProtocol.validateRequest(request);
+        var response = handle(trustedContext, request, entry);
+        MeridianProtocol.validateResponse(response);
+        return response;
+    }
+
+    private MeridianMessages.ResponseEnvelope handle(C trustedContext, MeridianMessages.RequestEnvelope request,
+                                                     Entry entry) {
+        // 调用方已校验请求；分入口检查在这里，字节版和对象版共用。
         if (!request.hasBodyCommand()) {
             throw MeridianErrors.invalid(Host.COMMAND_ONLY);
         }
@@ -492,7 +542,7 @@ public final class BodyCommandHandler<C> {
         // 在暂存之前完成协议校验，避免提交一个自身无法编码或恢复的状态。
         BodyProtobuf.toMessage(after);
         MeridianProtocol.validateReceipt(receipt);
-        committed(requestId, committed);
+        MeridianProtocol.validateResponse(committed(requestId, committed));
 
         // stage 同时校验 revision、身体身份和回执关系；它成功返回后才允许事务发布。
         transaction.stage(after, receipt);
@@ -573,18 +623,19 @@ public final class BodyCommandHandler<C> {
         };
     }
 
-    private static byte[] committed(String requestId, MeridianMessages.CommandCommitted committed) {
-        // 成功响应只有提交版本，不返回可再次上传的身体快照。
-        return MeridianProtocol.encodeResponse(MeridianMessages.ResponseEnvelope.newBuilder()
+    private static MeridianMessages.ResponseEnvelope committed(String requestId,
+                                                               MeridianMessages.CommandCommitted committed) {
+        // 成功响应只有提交版本，不返回可再次上传的身体快照；出口处统一校验。
+        return MeridianMessages.ResponseEnvelope.newBuilder()
                 .setProtocolVersion(MeridianProtocol.VERSION).setRequestId(requestId)
-                .setCommandCommitted(committed).build());
+                .setCommandCommitted(committed).build();
     }
 
-    private static byte[] failure(String requestId, MeridianMessages.FailureCode code) {
+    private static MeridianMessages.ResponseEnvelope failure(String requestId, MeridianMessages.FailureCode code) {
         // 错误响应不泄漏存储、策略或异常细节，仅保留稳定关联 ID 和公开类别。
-        return MeridianProtocol.encodeResponse(MeridianMessages.ResponseEnvelope.newBuilder()
+        return MeridianMessages.ResponseEnvelope.newBuilder()
                 .setProtocolVersion(MeridianProtocol.VERSION).setRequestId(requestId)
-                .setFailure(MeridianMessages.RequestFailure.newBuilder().setCode(code)).build());
+                .setFailure(MeridianMessages.RequestFailure.newBuilder().setCode(code)).build();
     }
 
     private record Execution(MeridianMessages.CommandReceipt receipt, BodySnapshot before,

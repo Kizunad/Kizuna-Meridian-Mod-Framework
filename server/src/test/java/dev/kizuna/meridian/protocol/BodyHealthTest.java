@@ -23,6 +23,79 @@ public class BodyHealthTest {
     private static final double HIT_FATIGUE = 3;
 
     @Test
+    public void objectEntriesKeepValidationAndPerEntryChecks() {
+        // 对象版入口没有解码这一步：请求校验要显式做，分入口检查一条不少；普通入口收到伤害、治疗、进度命令都拒。
+        var initial = body();
+        var store = new InMemoryBodyStore(List.of(initial), List.of());
+        var handler = defaultHandler(store);
+        var damage = MeridianProtocol.decodeRequest(request("object-damage", 0, damage()));
+        var heal = MeridianProtocol.decodeRequest(request("object-heal", 0, BodyCommand.newBuilder()
+                .setHealBody(HealBody.newBuilder().setSourceId("sample:medicine")
+                        .addDoses(Healing.newBuilder().setTarget(tissue()).setHp(1)))));
+        var progress = MeridianProtocol.decodeRequest(request("object-progress", 0, BodyCommand.newBuilder()
+                .setSetAddonProgress(SetAddonProgress.newBuilder().setId("sample:knowledge")
+                        .setProgress(com.google.protobuf.Any.pack(com.google.protobuf.StringValue.of("learned"))))));
+        for (var denied : List.of(damage, heal, progress)) {
+            var response = handler.handle("host", denied);
+            assertEquals(ResponseEnvelope.ResultCase.FAILURE, response.getResultCase());
+            assertEquals(FailureCode.ACCESS_DENIED, response.getFailure().getCode());
+            assertEquals(denied.getRequestId(), response.getRequestId());
+        }
+        // 别的可信入口也只收自己的命令：活动、进度、采气入口收到伤害同样拒。
+        assertEquals(FailureCode.ACCESS_DENIED, handler.handleActivity("host", damage).getFailure().getCode());
+        assertEquals(FailureCode.ACCESS_DENIED, handler.handleAddonProgress("host", damage).getFailure().getCode());
+        assertEquals(FailureCode.ACCESS_DENIED, handler.handleCapturedQi("host", damage).getFailure().getCode());
+        assertEquals(FailureCode.ACCESS_DENIED, handler.handleHealthEffect("host", progress).getFailure().getCode());
+        // 没有可信上下文时也拒，不碰存储。
+        assertEquals(FailureCode.ACCESS_DENIED, handler.handleHealthEffect(null, damage).getFailure().getCode());
+        assertEquals(initial, store.find(initial.id()).orElseThrow());
+        assertTrue(store.receipts().isEmpty());
+
+        // 校验不能因为收的是对象就跳过：版本不对、没有命令、剂量非法，照字节版一样抛异常，不进业务分支。
+        assertThrows(IllegalArgumentException.class,
+                () -> handler.handleHealthEffect("host", damage.toBuilder().setProtocolVersion(2).build()));
+        assertThrows(IllegalArgumentException.class,
+                () -> handler.handle("host", ProtocolFixtures.request()));
+        var negative = damage.toBuilder().setBodyCommand(damage.getBodyCommand().toBuilder()
+                .setDamageBody(damage.getBodyCommand().getDamageBody().toBuilder().setDamageHp(-1))).build();
+        assertThrows(IllegalArgumentException.class, () -> handler.handleHealthEffect("host", negative));
+        assertEquals(initial, store.find(initial.id()).orElseThrow());
+
+        // 走对的入口才提交；对象版和字节版对同一请求给同一回执。
+        var committed = handler.handleHealthEffect("host", damage);
+        assertTrue(committed.hasCommandCommitted());
+        assertEquals(1, committed.getCommandCommitted().getRevision());
+        assertEquals(committed, MeridianProtocol.decodeResponse(
+                handler.handleHealthEffect("host", MeridianProtocol.encodeRequest(damage))));
+        assertEquals(1, store.find(initial.id()).orElseThrow().revision());
+    }
+
+    @Test
+    public void defaultHostReadsGoThroughExchange() {
+        // 没覆写两种读的旧宿主：未绑定给空，失败抛带码的异常，有身体就返回那份身体；请求只问 inspect。
+        var body = BodyProtobuf.toMessage(body());
+        var seen = new java.util.ArrayList<HealthHostRequest>();
+        java.util.function.Function<HealthHostResponse.Builder, BodyHealthHost> host = reply -> payload -> {
+            var request = HealthHostProtobuf.decodeRequest(payload);
+            seen.add(request);
+            return HealthHostProtobuf.encodeResponse(reply.clone().setProtocolVersion(1)
+                    .setRequestId(request.getRequestId()).build());
+        };
+        assertEquals(Optional.of(body), host.apply(HealthHostResponse.newBuilder().setBody(body)).inspect("subject"));
+        assertEquals(Optional.of(body), host.apply(HealthHostResponse.newBuilder().setBody(body)).committed("subject"));
+        assertEquals(Optional.empty(), host.apply(HealthHostResponse.newBuilder().setUnbound(true)).inspect("subject"));
+        var rejected = assertThrows(BodyHealthHost.Rejected.class, () -> host.apply(HealthHostResponse.newBuilder()
+                .setFailure(RequestFailure.newBuilder().setCode(FailureCode.BODY_PAUSED))).inspect("subject"));
+        assertEquals(FailureCode.BODY_PAUSED, rejected.code());
+        assertEquals(4, seen.size());
+        assertTrue(seen.stream().allMatch(request -> request.getInspect() && request.getSubjectId().equals("subject")));
+        // 回错 request_id 的宿主不能被当成成功。
+        BodyHealthHost mismatched = payload -> HealthHostProtobuf.encodeResponse(HealthHostResponse.newBuilder()
+                .setProtocolVersion(1).setRequestId("other").setBody(body).build());
+        assertThrows(BodyHealthHost.Rejected.class, () -> mismatched.inspect("subject"));
+    }
+
+    @Test
     public void damageAttachmentCommitsAndReplaysOnce() {
         // 扣血、释放占用、增加疲劳共享一个版本，重发同一命令只读回执。
         var initial = body();

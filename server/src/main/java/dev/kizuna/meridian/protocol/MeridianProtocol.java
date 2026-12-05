@@ -126,7 +126,8 @@ public final class MeridianProtocol {
         }
     }
 
-    private static void validateRequest(MeridianMessages.RequestEnvelope request) {
+    /** 请求的版本与意图校验；解码和编码都会调，收对象的入口要显式调。 */
+    public static void validateRequest(MeridianMessages.RequestEnvelope request) {
         // 只开放已经有执行语义的意图，不提供任意快照覆盖或通用载荷逃生口。
         ProtoWire.validate(request);
         ProtoWire.require(request.getProtocolVersion() == VERSION, Protocol.REQUEST_VERSION);
@@ -142,7 +143,8 @@ public final class MeridianProtocol {
         }
     }
 
-    private static void validateResponse(MeridianMessages.ResponseEnvelope response) {
+    /** 响应的版本与结果校验；编码和解码都会调，回对象的入口要显式调。 */
+    public static void validateResponse(MeridianMessages.ResponseEnvelope response) {
         // request_id 仅用于响应关联；有权读取哪个身体必须由宿主在生成响应前检查。
         ProtoWire.validate(response);
         ProtoWire.require(response.getProtocolVersion() == VERSION, Protocol.RESPONSE_VERSION);

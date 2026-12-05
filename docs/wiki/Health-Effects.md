@@ -121,6 +121,10 @@ Addon 判死后，框架清空动作与开脉任务，将内腔、外壁、在�
 
 响应为完整当前 `BodySnapshot`、`unbound = true` 或框架 `RequestFailure`。只有未绑定允许继续寻找其他宿主；拒绝、异常或多个宿主认领时不能切换账本执行。成功效果可附 `health = 13`，内容必须取自同一请求的固定 `HealthResult`；查询不附带，失败和未绑定响应禁止携带。成功重试可返回当前快照，但附带事实仍为原始成功回执。需要根据保命事实消费物品的调用方必须要求该字段，并用原命令核验结果，不能从当前 HP 猜测。其他语言宿主按同一 Protobuf 与行为契约提供入口即可。
 
+读身体另有两个不过字节的方法，调用方优先用它们：`committed(subjectId)` 返回已提交的身体，不推进时间、不建身，身体没变时返回同一个对象，适合阶位、已学功法、身体构型这类不随时间变的读数，派生值由调用方按对象缓存；`inspect(subjectId)` 推进到当前世界时钟后返回身体，首次查询可能建身，适合此刻的真元、HP、疲劳。两者没有协议版本、请求 ID 和外层 oneof：不认领返回空 `Optional`，拒绝抛 `BodyHealthHost.Rejected`（带公开失败码）。默认实现走旧 `exchange`，没覆写的宿主照常可用；`committed` 的默认实现等同 `inspect`。
+
+`BodyCommandHandler` 的七个入口（`handle`、`handleCapturedQi`、`handleHealthEffect`、`handleAddonProgress`、`handleActivity`、`handleModuleTags`、`handleTrainingGrowth`）各有收 `RequestEnvelope`、回 `ResponseEnvelope` 的对象版，进程内宿主用它省掉编解码。对象版照样显式调用 `MeridianProtocol.validateRequest`，校验不过抛异常；分入口检查和字节版完全相同，普通入口收到伤害、治疗、活动、进度命令仍回 `ACCESS_DENIED`。
+
 已认领但暂停的身体返回 `FailureCode.BODY_PAUSED = 47`，不能伪装成 `unbound` 或切回原版生命账本。自动同步调用方应停止该连接或实体的轮询，并只记录一次诊断；身体宿主负责提供恢复方式。Human 玩家宿主通过退出世界后重新加入重新认领同一份身体，保留已有伤势、真元和持久化状态。
 
 ## 伤害与临时效果集成
