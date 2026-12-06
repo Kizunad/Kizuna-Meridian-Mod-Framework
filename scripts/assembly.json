@@ -83,7 +83,7 @@
       "id": "bs3d",
       "directory": "backpack-and-storage-3D",
       "project": "backpack-storage-3d",
-      "kz": {"branch": "main", "gametest": [{"task": ":server:runGametest", "runDirectory": "build/gametest/{name}", "arguments": ["-PgametestRun={name}"]}]},
+      "kz": {"branch": "main", "gametest": [{"task": ":server:runGametest", "runDirectory": "build/gametest/{name}", "arguments": ["-PgametestRun={name}"]}], "client": {"accessory-strip": {"task": ":client:runClientAccessoryStrip", "arguments": ["-PclienttestRunDir=build/{name}"], "runDirectory": "client/build/{name}", "ok": {"screenshots": "client/build/{name}/screenshots"}}, "help-demos": {"task": ":client:runClientHelpDemos", "arguments": ["-PhelpDemoRun={name}"], "runDirectory": "client/build/clienttest-help/{name}", "ok": {"log": "BS3D_HELP_DEMOS_OK"}}}},
       "modules": [
         {"path": "server", "candidate": "mod", "runtime": "mod"},
         {"path": "client", "candidate": "mod", "runtime": "mod"}
@@ -93,7 +93,7 @@
       "id": "bs3d-vanilla",
       "directory": "bs3d-Vanilla-Addon",
       "project": "bs3d-vanilla-addon",
-      "kz": {"branch": "main"},
+      "kz": {"branch": "main", "client": {"simple": {"task": ":client:runSmoke", "arguments": ["-PsmokeMode=integrated", "-PsmokeProbe=simple", "-PsmokeRun={name}"], "runDirectory": "build/smoke/{name}/client", "ok": {"log": "SIMPLE_PROBE_OK"}}, "simple-dedicated": {"task": ":client:runSmoke", "arguments": [":server:runSmoke", "--parallel", "--max-workers=2", "-PsmokeBoth", "-PsmokeMode=dedicated", "-PsmokeProbe=simple", "-PsmokeRun={name}"], "runDirectory": "build/smoke/{name}/client", "ok": {"log": "SIMPLE_PROBE_OK \\d+ steps dedicated"}}}},
       "modules": [
         {"path": "server", "candidate": "server-mod", "runtime": "mod"},
         {"path": "client", "candidate": "mod", "runtime": "mod"}
@@ -171,7 +171,7 @@
       "id": "ui",
       "directory": "Kizuna-Meridian-UI-Addon",
       "project": "kizuna-meridian-ui-addon",
-      "kz": {"branch": "main", "client": {"inner-vision": {"task": ":client:runInnerVisionTest", "runDirectory": "client/build/inner-vision-test", "ok": {"report": "client/build/inner-vision-results.txt"}}, "aura-emblem": {"task": ":client:runAuraEmblemTest", "runDirectory": "client/build/aura-emblem-test", "ok": {"report": "client/build/aura-emblem-results.txt"}}, "combat-slot": {"task": ":client:runCombatSlotTest", "runDirectory": "client/build/combat-slot-test", "ok": {"report": "client/build/combat-slot-results.txt"}}, "stance-settings": {"task": ":client:runStanceSettingsTest", "runDirectory": "client/build/stance-settings-test", "ok": {"report": "client/build/stance-settings-results.txt"}}, "breath-element": {"task": ":client:runBreathElementTest", "runDirectory": "client/build/breath-element-test", "ok": {"report": "client/build/breath-element-results.txt"}}, "breath-reject": {"task": ":client:runBreathRejectTest", "runDirectory": "client/build/breath-reject-test", "ok": {"report": "client/build/breath-reject-results.txt"}}, "e-backpack": {"task": ":client:runBackpackTest", "runDirectory": "client/build/backpack-test", "ok": {"report": "client/build/backpack-results.txt"}}}},
+      "kz": {"branch": "main", "client": {"inner-vision": {"task": ":client:runInnerVisionTest", "runDirectory": "client/build/inner-vision-test", "ok": {"report": "client/build/inner-vision-results.txt"}}, "aura-emblem": {"task": ":client:runAuraEmblemTest", "runDirectory": "client/build/aura-emblem-test", "ok": {"report": "client/build/aura-emblem-results.txt"}}, "combat-slot": {"task": ":client:runCombatSlotTest", "runDirectory": "client/build/combat-slot-test", "ok": {"report": "client/build/combat-slot-results.txt"}}, "stance-settings": {"task": ":client:runStanceSettingsTest", "runDirectory": "client/build/stance-settings-test", "ok": {"report": "client/build/stance-settings-results.txt"}}, "breath-element": {"task": ":client:runBreathElementTest", "runDirectory": "client/build/breath-element-test", "ok": {"report": "client/build/breath-element-results.txt"}}, "breath-reject": {"task": ":client:runBreathRejectTest", "runDirectory": "client/build/breath-reject-test", "ok": {"report": "client/build/breath-reject-results.txt"}}, "breath-demo": {"task": ":client:runBreathDemoTest", "runDirectory": "client/build/breath-demo-test", "ok": {"report": "client/build/breath-demo-results.txt"}}, "e-backpack": {"task": ":client:runBackpackTest", "runDirectory": "client/build/backpack-test", "ok": {"report": "client/build/backpack-results.txt"}}}},
       "modules": [
         {"path": "server", "candidate": "library", "runtime": "library"},
         {"path": "client", "candidate": "mod", "runtime": "mod"}
@@ -213,10 +213,20 @@
       ]
     },
     {
+      "id": "bs3d-gear",
+      "directory": "Kizuna-bs3d-gear-Addon",
+      "project": "kizuna-bs3d-gear-addon",
+      "kz": {"branch": "main", "gametest": [{"task": ":runGametest", "runDirectory": "build/gametest/{name}",
+        "arguments": ["-PgearTestRun={name}", "-PgearTestEula={eula}"]}]},
+      "modules": [
+        {"path": "", "candidate": "mod", "runtime": "mod", "coordinate": "dev.kizuna:kizuna-bs3d-gear-addon"}
+      ]
+    },
+    {
       "id": "human-ui",
       "directory": "Kizuna-Meridian-Human-UI-Addon",
       "project": "kizuna-meridian-human-ui-addon",
-      "kz": {"branch": "main", "client": {"smoke": {"task": ":client:runSmoke", "runDirectory": "client/build/smoke", "ok": {"log": "HUMAN_UI_SMOKE_OK"}}}},
+      "kz": {"branch": "main", "client": {"smoke": {"task": ":client:runSmoke", "runDirectory": "client/build/smoke", "ok": {"log": "HUMAN_UI_SMOKE_OK"}}, "opening-demo": {"task": ":client:runSmoke", "arguments": ["-PopeningDemoSmoke=true"], "runDirectory": "client/build/smoke", "ok": {"log": "OPENING_DEMO_JOURNEY_OK MODERN"}}, "opening-demo-classic": {"task": ":client:runSmoke", "arguments": ["-PopeningDemoSmoke=true", "-PopeningDemoClassic=true"], "runDirectory": "client/build/smoke", "ok": {"log": "OPENING_DEMO_JOURNEY_OK CLASSIC"}}}},
       "modules": [
         {"path": "client", "candidate": "mod", "runtime": "mod"}
       ]
@@ -377,7 +387,7 @@
       "id": "burden",
       "directory": "Kizuna-Meridian-Burden-Addon",
       "project": "kizuna-meridian-burden-addon",
-      "kz": {"branch": "master", "gametest": [{"task": ":fabric:runGametest", "runDirectory": "fabric/build/gametest/{name}", "arguments": ["-PburdenTestRun={name}", "-PburdenTestEula={eula}"]}]},
+      "kz": {"branch": "master", "gametest": [{"task": ":fabric:runGametest", "runDirectory": "fabric/build/gametest/{name}", "arguments": ["-PburdenTestRun={name}", "-PburdenTestEula={eula}"]}], "client": {"simple-weight": {"task": ":fabric:runClientTest", "arguments": ["-PburdenClientRun={name}"], "runDirectory": "fabric/build/clienttest/{name}", "ok": {"report": "fabric/build/clienttest-results.txt"}}}},
       "modules": [
         {"path": "fabric", "candidate": "mod", "runtime": "mod"}
       ]
@@ -417,10 +427,21 @@
       ]
     },
     {
+      "id": "notables",
+      "directory": "Kizuna-Meridian-Notables-Addon",
+      "project": "kizuna-meridian-notables-addon",
+      "kz": {"branch": "main", "gametest": [{"task": ":fabric:runGametest", "runDirectory": "fabric/build/{name}", "arguments": ["-PgametestRunDir=build/{name}"]}]},
+      "modules": [
+        {"path": "shared", "candidate": "library", "runtime": "library"},
+        {"path": "server", "candidate": "library", "runtime": "library"},
+        {"path": "fabric", "candidate": "mod", "runtime": "mod"}
+      ]
+    },
+    {
       "id": "story",
       "directory": "Kizuna-Meridian-Story-Addon",
       "project": "kizuna-meridian-story-addon",
-      "kz": {"branch": "main", "gametest": [{"task": ":fabric:runGametest", "runDirectory": "fabric/build/{name}", "arguments": ["-PgametestRunDir=build/{name}"]}], "client": {"physique": {"task": ":fabric:runClientTest", "arguments": ["-PstoryScene=physique"], "runDirectory": "fabric/build/clienttest", "world": true, "originSelection": true, "ok": {"report": "fabric/build/clienttest-results.txt"}}, "dialogue": {"task": ":fabric:runClientTest", "runDirectory": "fabric/build/clienttest", "world": true, "ok": {"report": "fabric/build/clienttest-results.txt"}}, "reborn": {"task": ":fabric:runClientTest", "arguments": ["-PstoryScene=reborn"], "runDirectory": "fabric/build/clienttest", "world": true, "ok": {"report": "fabric/build/clienttest-results.txt"}}, "grave": {"task": ":fabric:runClientTest", "arguments": ["-PstoryScene=grave", "-PstoryClientSize=1200x800"], "runDirectory": "fabric/build/clienttest", "world": true, "originSelection": true, "ok": {"report": "fabric/build/clienttest-results.txt"}}, "fallen": {"task": ":fabric:runClientTest", "arguments": ["-PstoryScene=fallen"], "runDirectory": "fabric/build/clienttest", "world": true, "ok": {"report": "fabric/build/clienttest-results.txt"}}}},
+      "kz": {"branch": "main", "gametest": [{"task": ":fabric:runGametest", "runDirectory": "fabric/build/{name}", "arguments": ["-PgametestRunDir=build/{name}"]}], "client": {"physique": {"task": ":fabric:runClientTest", "arguments": ["-PstoryScene=physique"], "runDirectory": "fabric/build/clienttest", "world": true, "originSelection": true, "ok": {"report": "fabric/build/clienttest-results.txt"}}, "dialogue": {"task": ":fabric:runClientTest", "runDirectory": "fabric/build/clienttest", "world": true, "ok": {"report": "fabric/build/clienttest-results.txt"}}, "reborn": {"task": ":fabric:runClientTest", "arguments": ["-PstoryScene=reborn"], "runDirectory": "fabric/build/clienttest", "world": true, "ok": {"report": "fabric/build/clienttest-results.txt"}}, "grave": {"task": ":fabric:runClientTest", "arguments": ["-PstoryScene=grave", "-PstoryClientSize=1200x800"], "runDirectory": "fabric/build/clienttest", "world": true, "originSelection": true, "ok": {"report": "fabric/build/clienttest-results.txt"}}, "origin_goals": {"task": ":fabric:runClientTest", "arguments": ["-PstoryScene=origin_goals"], "runDirectory": "fabric/build/clienttest", "world": true, "originSelection": true, "ok": {"report": "fabric/build/clienttest-results.txt"}}, "fallen": {"task": ":fabric:runClientTest", "arguments": ["-PstoryScene=fallen"], "runDirectory": "fabric/build/clienttest", "world": true, "ok": {"report": "fabric/build/clienttest-results.txt"}}}},
       "modules": [
         {"path": "shared", "candidate": "library", "runtime": "library"},
         {"path": "server", "candidate": "library", "runtime": "library"},
