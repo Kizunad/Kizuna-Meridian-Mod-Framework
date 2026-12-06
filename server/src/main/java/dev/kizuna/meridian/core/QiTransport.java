@@ -18,7 +18,6 @@ import java.util.OptionalLong;
 /** 经脉内腔与器官缓存间的批次运输；源、在途、目标各自持有唯一余额。 */
 public final class QiTransport {
     public static final double BASE_SPEED_METERS_PER_SECOND = 1;
-    private static final double CAPACITY_TOLERANCE = 1e-9;
 
     private enum DispatchMode { ACTIVE, PASSIVE, OPENING_GUIDANCE }
 
@@ -104,9 +103,9 @@ public final class QiTransport {
         if (request.throughputPerSecond() > capacity.throughputPerSecond()) {
             throw MeridianErrors.rejectTransport(TransportRejectionReason.THROUGHPUT_EXCEEDED);
         }
-        // 体积来自数量除以密度；边界处允许一小段浮点尾差，避免同一份容量计算在再次校验时被舍入拒绝。
+        // 体积来自数量除以密度；边界处只容忍与快照上限校验相同的机器舍入，超出的尾差到达时会让快照判超容。
         QiInventory cargo = request.cargo();
-        if (cargo.volume() > capacity.targetVolume() + CAPACITY_TOLERANCE) {
+        if (!DataChecks.withinLimit(cargo.volume(), capacity.targetVolume())) {
             throw MeridianErrors.rejectTransport(TransportRejectionReason.CAPACITY_EXCEEDED);
         }
 
@@ -218,11 +217,10 @@ public final class QiTransport {
                 throw MeridianErrors.rejectTime(TimeRejectionReason.PENDING_TIME_EVENT);
             }
             // 先检查通路能否使用，再检查目标是否能整批接收；失败时保留在途货物。
-            double availableTargetCapacity = target.capacity() - accounts.occupied(target);
             QiTransit.Status blockedStatus = null;
             if (!accounts.available(source) || !accounts.available(target)) {
                 blockedStatus = QiTransit.Status.BLOCKED_ROUTE;
-            } else if (transit.cargo().volume() > availableTargetCapacity + CAPACITY_TOLERANCE) {
+            } else if (!fitsAfterArrival(accounts, target, transit.cargo())) {
                 blockedStatus = QiTransit.Status.BLOCKED_CAPACITY;
             }
             if (blockedStatus != null) {
@@ -242,6 +240,16 @@ public final class QiTransport {
                 .filter(transit -> pendingById.containsKey(transit.id()))
                 .map(transit -> pendingById.get(transit.id()))
                 .toList();
+    }
+
+    private static boolean fitsAfterArrival(QiAccounts accounts, QiAccounts.Endpoint target, QiInventory cargo) {
+        // 按入账后的实际占用对照容量，与快照的上限校验同一规则：这里放行的批次，入账后快照一定合法。
+        // 只在候选账户上试算，试完恢复原余额；器官的加工占用也算在内。
+        QiInventory before = accounts.inventory(target);
+        accounts.replace(target, QiInventory.combine(List.of(before, cargo)));
+        double occupiedAfter = accounts.occupied(target);
+        accounts.replace(target, before);
+        return DataChecks.withinLimit(occupiedAfter, target.capacity());
     }
 
     public static Optional<TimeCursor> nextArrivalBoundary(BodySnapshot body) {

@@ -3,6 +3,8 @@ package dev.kizuna.meridian.protocol;
 import dev.kizuna.meridian.core.Anatomy;
 import dev.kizuna.meridian.core.BodyId;
 import dev.kizuna.meridian.core.BodySnapshot;
+import dev.kizuna.meridian.core.BodyTimeAdvancement;
+import dev.kizuna.meridian.core.TimeCursor;
 import dev.kizuna.meridian.core.Realm;
 import dev.kizuna.meridian.protocol.pb.MeridianMessages;
 import dev.kizuna.meridian.server.BodyAuditSink;
@@ -25,6 +27,9 @@ import java.util.function.Function;
 import static org.junit.Assert.*;
 
 public class BodyCommandHandlerTest {
+    // 样例身体结算在 Long.MAX_VALUE - 1，宿主时钟只能再领先一毫秒，多了会溢出成负时刻。
+    private static final long CLOCK_LEAD_MILLIS = 1;
+
     @Test
     public void addonProgressRequiresTrustedEntryAndSurvivesBodyChangesAndPersistence() {
         // 普通网络权限即使宽泛也不能写进度；可信入口仍经过版本、原子提交和去重。
@@ -144,6 +149,19 @@ public class BodyCommandHandlerTest {
     }
 
     @Test
+    public void spendingRequiresSettledTime() {
+        // 宿主时钟已走过身体的结算时刻，剩余寿命还停在上次结算：必须先推进时间再扣，不能凭旧余额透支。
+        var initial = body();
+        var store = store(initial);
+        var handler = new BodyCommandHandler<String>((context, command) -> Optional.of(context),
+                (context, command, current) -> true, BodyCommandHandlerTest::clockAhead, store,
+                (context, receipt, before, after) -> { });
+        assertFailure(handler.handle("player", request("stale-spend", 0, 5)),
+                MeridianMessages.FailureCode.TIME_REQUIRES_SETTLEMENT);
+        assertEquals(initial, store.find(initial.id()).orElseThrow());
+    }
+
+    @Test
     public void requestIdentityIncludesCallerAndBodyAndRejectsChangedParameters() {
         // 同一个成功 ID 不能换剂量或 revision；不同调用者或身体不能串用它的成功回执。
         var initial = body();
@@ -238,7 +256,7 @@ public class BodyCommandHandlerTest {
         var handler = new BodyCommandHandler<String>((context, command) -> {
             accessCalls.incrementAndGet();
             return Optional.empty();
-        }, (context, command, current) -> true, BodyCommandHandlerTest::unusedTime,
+        }, (context, command, current) -> true, BodyCommandHandlerTest::settledTime,
                 forbidden, (context, receipt, before, after) -> { });
         assertThrows(IllegalArgumentException.class, () -> handler.handle("player", new byte[] {10}));
         assertThrows(IllegalArgumentException.class,
@@ -252,7 +270,7 @@ public class BodyCommandHandlerTest {
         var attempts = new AtomicInteger();
         var revokedWhileWaiting = new BodyCommandHandler<String>((context, command) -> attempts.incrementAndGet() == 1
                 ? Optional.of(context) : Optional.empty(), (context, command, current) -> true,
-                BodyCommandHandlerTest::unusedTime, new InMemoryBodyStore(List.of(), List.of()),
+                BodyCommandHandlerTest::settledTime, new InMemoryBodyStore(List.of(), List.of()),
                 (context, receipt, before, after) -> { });
         assertFailure(revokedWhileWaiting.handle("player", request("one", 0, 5)),
                 MeridianMessages.FailureCode.ACCESS_DENIED);
@@ -277,7 +295,7 @@ public class BodyCommandHandlerTest {
                 }
                 allowed.set(false);
                 return true;
-            }, BodyCommandHandlerTest::unusedTime, store, (context, receipt, before, after) -> { });
+            }, BodyCommandHandlerTest::settledTime, store, (context, receipt, before, after) -> { });
             assertFailure(handler.handle("player", request("one", 0, 5)), scenario == 1
                     ? MeridianMessages.FailureCode.INTERNAL_ERROR : MeridianMessages.FailureCode.ACCESS_DENIED);
             assertEquals(body(), store.find(body().id()).orElseThrow());
@@ -292,7 +310,7 @@ public class BodyCommandHandlerTest {
         var allowed = new AtomicBoolean(true);
         var handler = new BodyCommandHandler<String>((context, command) -> allowed.get()
                 ? Optional.of(context) : Optional.empty(), (context, command, current) -> true,
-                BodyCommandHandlerTest::unusedTime, store, (context, receipt, before, after) -> { });
+                BodyCommandHandlerTest::settledTime, store, (context, receipt, before, after) -> { });
         var payload = request("one", 0, 5);
         assertTrue(MeridianProtocol.decodeResponse(handler.handle("player", payload)).hasCommandCommitted());
         allowed.set(false);
@@ -488,12 +506,20 @@ public class BodyCommandHandlerTest {
                                                       BodyAuditSink<String> audit) {
         // 上下文在测试中直接代表可信身份，网络认证仍由真实宿主实现。
         return new BodyCommandHandler<>((context, command) -> Optional.of(context), security,
-                BodyCommandHandlerTest::unusedTime, store, audit);
+                BodyCommandHandlerTest::settledTime, store, audit);
     }
 
-    private static MeridianMessages.TimeAdvancePlan unusedTime(String context, BodySnapshot current) {
-        // 寿元支出不能隐式推进时间，也不能为了查询宿主时钟产生额外副作用。
-        throw new AssertionError("寿元支出不应读取时间源");
+    private static MeridianMessages.TimeAdvancePlan settledTime(String context, BodySnapshot current) {
+        // 宿主时钟停在身体已结算的时刻：寿元支出只核对时刻，不推进年龄。
+        var plan = new BodyTimeAdvancement.Plan(current.settledAt(), 1, BodyTimeAdvancement.Mode.ACTIVE);
+        return TimeProtobuf.toMessage(plan);
+    }
+
+    private static MeridianMessages.TimeAdvancePlan clockAhead(String context, BodySnapshot current) {
+        // 宿主可信时刻比身体已结算的游标晚一毫秒，同域同世代。
+        TimeCursor settled = current.settledAt();
+        var target = new TimeCursor(settled.domain(), settled.epoch(), settled.elapsedMillis() + CLOCK_LEAD_MILLIS);
+        return TimeProtobuf.toMessage(new BodyTimeAdvancement.Plan(target, 1, BodyTimeAdvancement.Mode.ACTIVE));
     }
 
     private static byte[] request(String requestId, long revision, double seconds) {

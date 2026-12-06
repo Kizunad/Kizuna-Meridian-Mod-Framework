@@ -40,7 +40,7 @@
 
 ## 模板、实际构型与实例
 
-`BodySnapshot.addon_progress = 16` 保存 `namespace:path → google.protobuf.Any` 的附属进度。Java 对应不可变 `addonProgress`，不建立独立玩家账本。最多 64 项，每项序列化大小不超过 64 KiB，类型 URL 非空且最多 256 字符；具体 schema 和内容规则由所属附属解释。普通身体命令不能写入，可信宿主通过 `handleAddonProgress` 提交 `SetAddonProgress`，只修改指定项和 revision。时间、伤害、死亡、运输、器官加工与存档往返均保留这些数据。缺省 map 为空，具体附属负责初始化自己的进度。
+`BodySnapshot.addon_progress = 16` 保存 `namespace:path → google.protobuf.Any` 的附属进度。Java 对应不可变 `addonProgress`，不建立独立玩家账本。附属进度最多 64 项，导出凭据另计、最多 64 张；每项序列化大小不超过 64 KiB，类型 URL 非空且最多 256 字符；具体 schema 和内容规则由所属附属解释。普通身体命令不能写入，可信宿主通过 `handleAddonProgress` 提交 `SetAddonProgress`，只修改指定项和 revision。`meridian:` 命名空间归框架：外部只能写 `meridian:breathing_factors`，写入时即按呼吸倍率范围校验，其余 `meridian:` 键（如捕获额度）一律拒绝。时间、伤害、死亡、运输、器官加工与存档往返均保留这些数据。缺省 map 为空，具体附属负责初始化自己的进度。
 
 | 类型 | 已实现职责 |
 |---|---|

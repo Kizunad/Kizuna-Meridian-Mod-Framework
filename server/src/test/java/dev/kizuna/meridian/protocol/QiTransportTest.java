@@ -158,6 +158,22 @@ public class QiTransportTest {
     }
 
     @Test
+    public void capacityToleranceMatchesSnapshotLimit() {
+        // B 容量 1200、已占 300；多出 5e-10 远超快照容许的几个 ULP，发运必须当场拒绝。
+        var partly = lumen(body(), 1, free(3));
+        var overfull = free(9 + 5e-12);
+        assertTrue(overfull.volume() - 900 > 4 * Math.ulp(1200.0));
+        rejected(TransportRejectionReason.CAPACITY_EXCEEDED, partly, request("a.b", overfull, 1));
+
+        // 刚好装满的批次在途时目标又多了 5e-10：到达按快照同一规则判满，货物受阻留在途中，推进照常提交。
+        var moving = QiTransport.start(partly, request("a.b", free(9), 1));
+        var nudged = lumen(moving, 1, free(3 + 5e-12));
+        var settled = BodyTimeAdvancement.apply(nudged, plan(12_000, ACTIVE)).body();
+        assertEquals(QiTransit.Status.BLOCKED_CAPACITY, settled.transits().get(0).status());
+        assertEquals(nudged.totalQi(), settled.totalQi(), 0);
+    }
+
+    @Test
     public void resistancePhasesFreezeAndDeathRespectEventBoundaries() {
         // 阻力使批次更慢；固态不额外增加阻力，所有相态使用同一公式。
         var initial = body();

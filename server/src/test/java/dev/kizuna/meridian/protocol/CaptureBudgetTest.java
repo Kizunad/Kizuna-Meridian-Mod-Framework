@@ -1,5 +1,8 @@
 package dev.kizuna.meridian.protocol;
 
+import com.google.protobuf.Any;
+import com.google.protobuf.StringValue;
+import dev.kizuna.meridian.core.AddonProgress;
 import dev.kizuna.meridian.core.QiInventory;
 import dev.kizuna.meridian.core.BodyId;
 import dev.kizuna.meridian.core.Realm;
@@ -7,6 +10,7 @@ import dev.kizuna.meridian.environment.EnvironmentAbsorption;
 import dev.kizuna.meridian.environment.EnvironmentConfigLoader;
 import dev.kizuna.meridian.environment.EnvironmentQiRules;
 import dev.kizuna.meridian.protocol.pb.BodyMessages;
+import dev.kizuna.meridian.protocol.pb.BreathingMessages.BreathingFactors;
 import dev.kizuna.meridian.protocol.pb.ActivityMessages.BodyActivity;
 import dev.kizuna.meridian.protocol.pb.EnvironmentMessages;
 import dev.kizuna.meridian.protocol.pb.MeridianMessages;
@@ -23,6 +27,7 @@ import java.util.Optional;
 import java.util.concurrent.atomic.AtomicLong;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertThrows;
 import static org.junit.Assert.assertTrue;
 
 /** 接触摄入的每秒额度属于身体存档，不属于某次吐纳会话。 */
@@ -76,6 +81,20 @@ public class CaptureBudgetTest {
                 .addCurve(start)
                 .addCurve(end)
                 .build();
+    }
+
+    @Test
+    public void reservedProgressKeysRejectOutsideWrites() {
+        // 每秒捕获额度归框架自己记账，外部入口不能改写；呼吸系数是公开写口，但载荷必须是合法系数，
+        // 否则之后每次读取都抛异常、捕获一直失败。
+        var forged = Any.pack(StringValue.of("forged"));
+        assertThrows(IllegalArgumentException.class,
+                () -> AddonProgress.validateWrite("meridian:capture_budget", forged));
+        assertThrows(IllegalArgumentException.class, () -> AddonProgress.validateWrite(BreathingModifiers.KEY, forged));
+        var zeroIntake = BreathingFactors.newBuilder().setIntakeMultiplier(0).setRespiratoryWorkMultiplier(1).build();
+        assertThrows(IllegalArgumentException.class,
+                () -> AddonProgress.validateWrite(BreathingModifiers.KEY, Any.pack(zeroIntake)));
+        AddonProgress.validateWrite(BreathingModifiers.KEY, BreathingModifiers.NORMAL.pack());
     }
 
     @Test

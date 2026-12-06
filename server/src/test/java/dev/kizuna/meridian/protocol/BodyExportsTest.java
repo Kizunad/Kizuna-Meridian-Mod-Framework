@@ -17,6 +17,7 @@ public class BodyExportsTest {
     private static final double TOLERANCE = 1e-10;
     private static final double LARGE_BALANCE = 1e16;
     private static final double INEXACT_CREDIT = 1.1;
+    private static final int EXPORT_ROUNDS = 70;
 
     @Test
     public void exportAndPartialRefundSurviveSnapshotRestartAndReplay() {
@@ -62,6 +63,27 @@ public class BodyExportsTest {
         assertEquals(funded, store.recordExport(funded));
     }
 
+    @Test
+    public void settledExportsDoNotCrowdOutAddonProgress() {
+        // 同一供方导出、结清七十次：凭据不占附属进度的 64 项，附属照常写进度，最近一笔仍可按号重放。
+        var body = donor();
+        var store = new InMemoryBodyStore(List.of(body), List.of());
+        double slice = body.meridianStates().getFirst().lumenQi().volume() / EXPORT_ROUNDS / 2;
+        LumenExport paid = null;
+        LumenExport funded = null;
+        for (int round = 0; round < EXPORT_ROUNDS; round++) {
+            var current = store.find(body.id()).orElseThrow();
+            funded = store.recordExport(quote(current, slice));
+            paid = BodyExports.allocate(funded, Double.MAX_VALUE);
+            store.recordExport(paid);
+        }
+        var exported = store.find(body.id()).orElseThrow();
+        var progress = com.google.protobuf.Any.pack(com.google.protobuf.StringValue.of("still-writable"));
+        var written = AddonProgress.replace(exported, "sample:progress", progress);
+        assertEquals(progress, written.addonProgress().get("sample:progress"));
+        assertEquals(paid, store.recordExport(funded));
+    }
+
     private static BodySnapshot donor() {
         // 采用非人构型的混相样本，版本留出提交空间，经脉完好可调用。
         var message = BodyProtobuf.toMessage(ProtocolFixtures.snapshot(Realm.WANDERING_QI)).toBuilder();
@@ -81,11 +103,16 @@ public class BodyExportsTest {
 
     private static LumenExport quote(BodySnapshot body) {
         // 导出全部内腔余额；外壁和运输中的货不参与报价。
+        return quote(body, Double.MAX_VALUE);
+    }
+
+    private static LumenExport quote(BodySnapshot body, double volume) {
+        // 每次换新操作号，按给定体积取货。
         var destination = LumenExport.newBuilder()
                 .setOperationId(UUID.randomUUID().toString())
                 .setRecipient("student")
                 .setTarget("channel")
                 .build();
-        return BodyExports.quote(body, destination, Double.MAX_VALUE).orElseThrow();
+        return BodyExports.quote(body, destination, volume).orElseThrow();
     }
 }

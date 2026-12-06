@@ -88,7 +88,9 @@ public final class OrganProcessing {
             double inputQi = recipe.input().totalQi();
             double outputQi = recipe.output().totalQi();
             double conversionLossQi = inputQi - outputQi;
-            if (conversionLossQi > 0) {
+            // 低于最小可转移量的差额只是求和的浮点尾差（如 0.1+0.2 对 0.3），不是真实损耗；
+            // 记进释放账会被已有的大余额吞掉，入账检查判数值越界，加工就永远完成不了。
+            if (conversionLossQi >= QiAccounting.MIN_TRANSFER_QI) {
                 var wasteQi = new Qi(Qi.QiAttribute.NONE, conversionLossQi, .01);
                 var wasteInventory = new QiInventory(List.of(wasteQi));
                 releasedQi = QiAccounting.credit(releasedQi, wasteInventory);

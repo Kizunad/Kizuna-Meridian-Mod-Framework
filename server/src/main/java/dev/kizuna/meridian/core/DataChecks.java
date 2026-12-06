@@ -61,11 +61,17 @@ final class DataChecks {
     }
 
     static void atMost(double value, double maximum, String label) {
+        // 快照里的各项上限都按同一条舍入容差判定。
         nonNegative(value, label);
-        // 0.1 + 0.2 等运算可比 0.3 高一个 ULP；仅容忍机器舍入，不给零账户额度。
-        if (value > maximum && !(maximum > 0 && value - maximum <= 4 * Math.ulp(maximum))) {
+        if (!withinLimit(value, maximum)) {
             throw MeridianErrors.invalid(Data.overLimit(label));
         }
+    }
+
+    static boolean withinLimit(double value, double maximum) {
+        // 0.1 + 0.2 等运算可比 0.3 高一个 ULP；仅容忍机器舍入，不给零账户额度。
+        // 运输等预先判断容量的地方也用这条，放行的结果才不会在构造快照时被拒。
+        return value <= maximum || (maximum > 0 && value - maximum <= 4 * Math.ulp(maximum));
     }
 
     static <K, V> Map<K, V> index(List<V> values, Function<V, K> key, String label) {

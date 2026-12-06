@@ -216,12 +216,36 @@ public final class BodyExports {
         }
         // 先在候选中完成所有扣退和容量校验，再把凭据与同一身体版本一起发布。
         var next = BodyProtobuf.toMessage(body).toBuilder();
+        if (previous.isEmpty()) {
+            makeRoomForCredential(body, next);
+        }
         for (var share : record.getSharesList()) {
             changeLumen(body, next, share);
         }
         next.putAddonProgress(PREFIX + operation, Any.pack(record));
         next.setRevision(Math.incrementExact(body.revision()));
         return BodyProtobuf.fromMessage(next.build());
+    }
+
+    private static void makeRoomForCredential(BodySnapshot body, BodyMessages.BodySnapshot.Builder next) {
+        // 凭据满了就丢掉最早出资的一笔已结清凭据；那一号再重放会被拒绝。在途凭据全部保留，没有可丢的就拒绝新导出。
+        var exportIds = body.addonProgress().keySet().stream().filter(id -> id.startsWith(PREFIX)).toList();
+        if (exportIds.size() < AddonProgress.MAX_EXPORTS) {
+            return;
+        }
+        String oldestSettled = null;
+        long oldestRevision = Long.MAX_VALUE;
+        for (String id : exportIds) {
+            LumenExport saved = find(body, UUID.fromString(id.substring(PREFIX.length()))).orElseThrow();
+            if (!pending(saved) && saved.getDonorRevision() < oldestRevision) {
+                oldestSettled = id;
+                oldestRevision = saved.getDonorRevision();
+            }
+        }
+        if (oldestSettled == null) {
+            throw invalid();
+        }
+        next.removeAddonProgress(oldestSettled);
     }
 
     private static void changeLumen(BodySnapshot body, BodyMessages.BodySnapshot.Builder next,

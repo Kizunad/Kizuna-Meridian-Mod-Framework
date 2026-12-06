@@ -260,6 +260,23 @@ public class BodyCapabilitiesTest {
         assertEquals(QiInventory.empty(), store.environmentQi());
     }
 
+    @Test
+    public void conversionRoundingTailIsNotReleased() {
+        // 原料 0.1+0.2 比产物 0.3 只多浮点尾差 5.55e-17；环境已有 1 元时这笔入账会被吞掉，
+        // 不能因此判数值越界、让加工永远完成不了。尾差不算损耗，加工照常完成，环境账不变。
+        var tail = new OrganRecipe(new DefinitionId("sample:tail"), 1, recipe().organKind(),
+                qi(0.1 + 0.2), fire(0.3), 2000, Realm.TRUE_QI);
+        var store = new InMemoryBodyStore(List.of(body(6)), List.of(), qi(1));
+        var now = new AtomicLong(1000);
+        var recipes = new OrganRecipeCatalog(List.of(CapabilityProtobuf.toRecipe(tail)));
+        var handler = handler(store, now, recipes, true);
+        committed(handler.handle("host", start("start", 0, "sample:tail", 1)));
+        now.set(3000);
+        committed(handler.handle("host", advance("finish", 1)));
+        assertNull(store.find(new BodyId("creature-1")).orElseThrow().organStates().get(0).process());
+        assertEquals(qi(1), store.environmentQi());
+    }
+
     private static BodySnapshot body(double buffer) {
         // 非人构型保持原端口图，独立赋值肌肉能力、器官余额与经脉状态。
         var message = BodyProtobuf.toMessage(ProtocolFixtures.snapshot(Realm.TRUE_QI));

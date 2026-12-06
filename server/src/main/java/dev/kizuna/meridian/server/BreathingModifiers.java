@@ -2,6 +2,7 @@ package dev.kizuna.meridian.server;
 
 import com.google.protobuf.Any;
 import com.google.protobuf.InvalidProtocolBufferException;
+import dev.kizuna.meridian.core.AddonProgress;
 import dev.kizuna.meridian.core.BodySnapshot;
 import dev.kizuna.meridian.core.CapabilityModifier;
 import dev.kizuna.meridian.error.MeridianErrors;
@@ -9,7 +10,7 @@ import dev.kizuna.meridian.protocol.pb.BreathingMessages.BreathingFactors;
 
 /** 主动吸呼时的采样和呼吸做功修正，随身体提交和回执一起复算。 */
 public record BreathingModifiers(double intake, double respiratoryWork) {
-    public static final String KEY = "meridian:breathing_factors";
+    public static final String KEY = AddonProgress.BREATHING_FACTORS;
     public static final BreathingModifiers NORMAL = new BreathingModifiers(1, 1);
 
     public BreathingModifiers {

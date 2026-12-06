@@ -331,6 +331,10 @@ public final class BodyCommandHandler<C> {
                     || command.hasStartMeridianOpening() || command.hasPauseMeridianOpening() || command.hasDebugQi()) {
                 requireActiveSettledTime(trustedContext, body);
             }
+            if (command.hasSpendLifespan()) {
+                // 余额按已结算时刻的剩余寿命判断；时钟走过以后要先推进，冻结时同样可以扣。
+                requireSettledTime(trustedContext, body);
+            }
             if (HealthProtobuf.isHealthCommand(command)) {
                 // 附属处理器拿到身体前先检查权限与可变更状态，避免无效请求触发插件。
                 if (!security.allows(trustedContext, command, body)) {
@@ -550,7 +554,16 @@ public final class BodyCommandHandler<C> {
     }
 
     private void requireActiveSettledTime(C trustedContext, BodySnapshot body) {
-        // 每条资源命令只读一次可信时钟；时钟变化先结算，再用新 revision 提交命令。
+        // 资源命令还要求主动模式；冻结时只有寿命在走。
+        BodyTimeAdvancement.Plan plan = requireSettledTime(trustedContext, body);
+        if (plan.mode() != BodyTimeAdvancement.Mode.ACTIVE) {
+            // 沿用已有冻结错误编号，适用于同一资源时间域中的所有主动操作。
+            throw MeridianErrors.rejectTransport(TransportRejectionReason.TRANSPORT_FROZEN);
+        }
+    }
+
+    private BodyTimeAdvancement.Plan requireSettledTime(C trustedContext, BodySnapshot body) {
+        // 每条命令只读一次可信时钟；时钟变化先结算，再用新 revision 提交命令。
         MeridianMessages.TimeAdvancePlan planMessage = MeridianErrors.required(
                 timeSource.resolve(trustedContext, body), Host.TIME_PLAN_REQUIRED);
         BodyTimeAdvancement.Plan plan = TimeProtobuf.fromMessage(planMessage);
@@ -561,10 +574,7 @@ public final class BodyCommandHandler<C> {
         if (!plan.target().equals(body.settledAt())) {
             throw MeridianErrors.rejectTransport(TransportRejectionReason.TIME_REQUIRES_SETTLEMENT);
         }
-        if (plan.mode() != BodyTimeAdvancement.Mode.ACTIVE) {
-            // 沿用已有冻结错误编号，适用于同一资源时间域中的所有主动操作。
-            throw MeridianErrors.rejectTransport(TransportRejectionReason.TRANSPORT_FROZEN);
-        }
+        return plan;
     }
 
     private Optional<String> authorize(C trustedContext, MeridianMessages.BodyCommand command) {
