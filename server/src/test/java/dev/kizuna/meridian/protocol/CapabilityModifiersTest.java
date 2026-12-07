@@ -14,6 +14,8 @@ import dev.kizuna.meridian.protocol.pb.OpeningPolicyMessages.OpeningPolicyReques
 import dev.kizuna.meridian.server.*;
 import org.junit.Test;
 
+import java.lang.management.ManagementFactory;
+import java.lang.management.ThreadMXBean;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
@@ -59,8 +61,17 @@ public class CapabilityModifiersTest {
     private static final double INITIAL_FATIGUE = 10;
     private static final int TERMINATION_SCENARIOS = 48;
     private static final long TERMINATION_SEED = 20_261_026;
-    private static final long TERMINATION_TIMEOUT_MILLIS = 15_000;
-    private static final long SCENARIO_TIMEOUT_SECONDS = 2;
+    // 墙钟时限只防死循环：机器满载时同一场景的墙钟能慢到几倍，按墙钟卡快慢会在负载下误报。
+    private static final long TERMINATION_TIMEOUT_MILLIS = 600_000;
+    private static final long SCENARIO_TIMEOUT_SECONDS = 60;
+    // 快慢按工作线程自己的 CPU 时间判（ThreadMXBean 当前线程 CPU，不含 JIT 编译线程和 GC 线程）。
+    // 整段推进预算 = 预热后实测最大值的 2 倍。测法：工作线程 CPU 时间；48 个场景先各推进一次不计时，再计时；
+    // 三个独立 JVM（12-07 18:52/18:53/18:56，负载 18.2/17.5/15.9，14 核）。预热后最慢的都是 index=2：270/188/234 ms；
+    // 同场景冷跑 627/590/571 ms，全部跑完再测 174/135/167 ms，差的是类加载和 JIT。
+    // 测试自己的逐拐点对照是 O(n²)，满载场景实测约 1.9 s CPU，只给宽预算防退化。
+    private static final long WHOLE_ADVANCE_CPU_BUDGET_MILLIS = 540;
+    private static final long SCENARIO_CPU_BUDGET_MILLIS = 8_000;
+    private static final ThreadMXBean THREADS = ManagementFactory.getThreadMXBean();
     private static final int FROZEN_SCENARIO = 1;
     private static final int OPENING_SCENARIO = 1 << 1;
     private static final int DEATH_SCENARIO = 1 << 2;
@@ -794,36 +805,100 @@ public class CapabilityModifiersTest {
         long startedNanos = System.nanoTime();
         int maximumIterations = 0;
         long maximumScenarioNanos = 0;
+        long maximumScenarioCpuNanos = 0;
+        int slowestIndex = -1;
+        long maximumWholeCpuNanos = 0;
+        int slowestWholeIndex = -1;
+        TerminationScenario slowestWholeScenario = null;
+        var wholeCpuMillisByIndex = new ArrayList<Long>();
         ExecutorService executor = Executors.newSingleThreadExecutor(task -> {
             // 超时失败后仍允许测试进程退出，不让忽略中断的死循环占住 JVM。
             var worker = new Thread(task, "capability-termination");
             worker.setDaemon(true /* daemon */);
             return worker;
         });
+        var coldMillisByIndex = new ArrayList<Long>();
         try {
+            // 预热：同一种子的全部场景先各推进一次、不计预算。12-06 og 实测 index=2 冷跑 714 ms、热跑 183/0/0 ms，
+            // 冷热差的是类加载和 JIT，不是推进本身；预算只卡热身后的推进。冷跑数照样打出来备查。
+            var warmupRandom = new Random(TERMINATION_SEED);
+            for (int index = 0; index < TERMINATION_SCENARIOS; index++) {
+                TerminationScenario warmup = terminationScenario(warmupRandom, index);
+                coldMillisByIndex.add(executor.submit(() -> {
+                    long cpuStarted = THREADS.getCurrentThreadCpuTime();
+                    assertSingleAdvance(warmup.body(), warmup.plan());
+                    return TimeUnit.NANOSECONDS.toMillis(THREADS.getCurrentThreadCpuTime() - cpuStarted);
+                }).get(SCENARIO_TIMEOUT_SECONDS, TimeUnit.SECONDS));
+            }
             for (int index = 0; index < TERMINATION_SCENARIOS; index++) {
                 TerminationScenario scenario = terminationScenario(random, index);
                 long scenarioStartedNanos = System.nanoTime();
-                int iterations = assertTimedTermination(executor, scenario, index);
-                maximumIterations = Math.max(maximumIterations, iterations);
+                long[] measured = assertTimedTermination(executor, scenario, index);
+                maximumIterations = Math.max(maximumIterations, (int) measured[0]);
                 maximumScenarioNanos = Math.max(maximumScenarioNanos, System.nanoTime() - scenarioStartedNanos);
+                if (measured[1] > maximumScenarioCpuNanos) {
+                    maximumScenarioCpuNanos = measured[1];
+                    slowestIndex = index;
+                }
+                wholeCpuMillisByIndex.add(TimeUnit.NANOSECONDS.toMillis(measured[2]));
+                if (measured[2] > maximumWholeCpuNanos) {
+                    maximumWholeCpuNanos = measured[2];
+                    slowestWholeIndex = index;
+                    slowestWholeScenario = scenario;
+                }
             }
+            // 全部场景跑完、JIT 已热以后，把整段推进最慢的那个场景再量三次：和第一次差得多就是预热，差不多就是它本身慢。
+            TerminationScenario rerun = slowestWholeScenario;
+            var warmMillis = new ArrayList<Long>();
+            for (int repeat = 0; repeat < 3 && rerun != null; repeat++) {
+                warmMillis.add(executor.submit(() -> {
+                    long cpuStarted = THREADS.getCurrentThreadCpuTime();
+                    assertSingleAdvance(rerun.body(), rerun.plan());
+                    return TimeUnit.NANOSECONDS.toMillis(THREADS.getCurrentThreadCpuTime() - cpuStarted);
+                }).get(SCENARIO_TIMEOUT_SECONDS, TimeUnit.SECONDS));
+            }
+            System.out.printf("termination-whole-cpu loadAverage=%.1f cpus=%d coldByIndex=%s byIndex=%s slowestWholeIndex=%d "
+                            + "warmRerunMillis=%s%n", ManagementFactory.getOperatingSystemMXBean().getSystemLoadAverage(),
+                    Runtime.getRuntime().availableProcessors(), coldMillisByIndex, wholeCpuMillisByIndex, slowestWholeIndex,
+                    warmMillis);
+        } catch (InterruptedException failure) {
+            Thread.currentThread().interrupt();
+            throw new AssertionError("终止性复测被中断", failure);
+        } catch (ExecutionException | TimeoutException failure) {
+            throw new AssertionError("终止性复测失败", failure);
         } finally {
             executor.shutdownNow();
         }
         assertEquals(CapabilityModifier.MAX_PER_BODY * CapabilityModifier.MAX_CURVE_POINTS, maximumIterations);
         long elapsedMillis = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - startedNanos);
         long maximumScenarioMillis = TimeUnit.NANOSECONDS.toMillis(maximumScenarioNanos);
+        long maximumScenarioCpuMillis = TimeUnit.NANOSECONDS.toMillis(maximumScenarioCpuNanos);
         System.out.printf("termination-stress seed=%d scenarios=%d maxIterations=%d elapsedMillis=%d "
-                        + "maxScenarioMillis=%d%n", TERMINATION_SEED, TERMINATION_SCENARIOS, maximumIterations,
-                elapsedMillis, maximumScenarioMillis);
+                        + "maxScenarioMillis=%d maxScenarioCpuMillis=%d slowestIndex=%d "
+                        + "maxWholeAdvanceCpuMillis=%d slowestWholeIndex=%d%n", TERMINATION_SEED,
+                TERMINATION_SCENARIOS, maximumIterations, elapsedMillis, maximumScenarioMillis,
+                maximumScenarioCpuMillis, slowestIndex, TimeUnit.NANOSECONDS.toMillis(maximumWholeCpuNanos),
+                slowestWholeIndex);
     }
 
-    private static int assertTimedTermination(ExecutorService executor, TerminationScenario scenario, int index) {
-        // 整次推进和逐边界对照共用时限，任一内部循环停滞都会使该场景失败。
-        Future<Integer> advancement = executor.submit(() -> assertTermination(scenario));
+    private static long[] assertTimedTermination(ExecutorService executor, TerminationScenario scenario, int index) {
+        // 整次推进和逐边界对照共用时限：墙钟兜死循环，工作线程 CPU 时间判是否真的变慢。
+        // 返回 {分段数, 场景 CPU 纳秒, 整段推进 CPU 纳秒}。
+        Future<long[]> advancement = executor.submit(() -> {
+            long cpuStarted = THREADS.getCurrentThreadCpuTime();
+            long[] termination = assertTermination(scenario);
+            long cpuNanos = cpuStarted < 0 ? 0 : THREADS.getCurrentThreadCpuTime() - cpuStarted;
+            return new long[] {termination[0], cpuNanos, termination[1]};
+        });
         try {
-            return advancement.get(SCENARIO_TIMEOUT_SECONDS, TimeUnit.SECONDS);
+            long[] measured = advancement.get(SCENARIO_TIMEOUT_SECONDS, TimeUnit.SECONDS);
+            long cpuMillis = TimeUnit.NANOSECONDS.toMillis(measured[1]);
+            long wholeCpuMillis = TimeUnit.NANOSECONDS.toMillis(measured[2]);
+            assertTrue("整段推进 CPU 时间超出预算：seed=" + TERMINATION_SEED + ", index=" + index + ", wholeCpuMillis="
+                    + wholeCpuMillis, wholeCpuMillis <= WHOLE_ADVANCE_CPU_BUDGET_MILLIS);
+            assertTrue("终止性场景 CPU 时间超出预算：seed=" + TERMINATION_SEED + ", index=" + index + ", cpuMillis="
+                    + cpuMillis, cpuMillis <= SCENARIO_CPU_BUDGET_MILLIS);
+            return measured;
         } catch (InterruptedException failure) {
             Thread.currentThread().interrupt();
             throw new AssertionError("终止性测试被中断：index=" + index, failure);
@@ -833,12 +908,14 @@ public class CapabilityModifiersTest {
         }
     }
 
-    private static int assertTermination(TerminationScenario scenario) {
+    private static long[] assertTermination(TerminationScenario scenario) {
         // 先实际运行完整请求，不能仅由曲线数量推断它一定会结束。
         BodySnapshot initial = scenario.body();
         BodyTimeAdvancement.Plan requestedPlan = scenario.plan();
         TimeCursor start = initial.settledAt();
+        long wholeCpuStarted = THREADS.getCurrentThreadCpuTime();
         BodyTimeAdvancement.Result whole = assertSingleAdvance(initial, requestedPlan);
+        long wholeCpuNanos = wholeCpuStarted < 0 ? 0 : THREADS.getCurrentThreadCpuTime() - wholeCpuStarted;
         BodySnapshot settled = whole.body();
 
         // 独立枚举输入中的全部绝对拐点，逐段实推并计数，不向生产循环添加测试状态。
@@ -865,7 +942,7 @@ public class CapabilityModifiersTest {
         var normalized = BodyProtobuf.toMessage(current).toBuilder().setRevision(settled.revision()).build();
         assertEquals(BodyProtobuf.toMessage(settled), normalized);
         assertEquals(whole.releasedQi(), released);
-        return iterations;
+        return new long[] {iterations, wholeCpuNanos};
     }
 
     private static BodyTimeAdvancement.Result assertSingleAdvance(BodySnapshot initial,
