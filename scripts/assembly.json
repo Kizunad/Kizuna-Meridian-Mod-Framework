@@ -73,7 +73,8 @@
       "project": "kizuna-inventory-ui-framework",
       "kz": {"branch": "main",
         "client": {"demo-smoke": {"task": ":runSmoke", "runDirectory": "build/smoke", "ok": {"log": "KIUI_DEMO_SMOKE_OK"}},
-          "modern-smoke": {"task": ":runModernSmoke", "runDirectory": "build/modern-smoke", "ok": {"log": "KIUI_MODERN_SMOKE_OK"}}}},
+          "modern-smoke": {"task": ":runModernSmoke", "runDirectory": "build/modern-smoke", "ok": {"log": "KIUI_MODERN_SMOKE_OK"}},
+          "scene-smoke": {"task": ":runSceneSmoke", "runDirectory": "build/scene-smoke", "ok": {"log": "KIUI_SCENE_SMOKE_OK"}}}},
       "modules": [
         {"path": "", "candidate": "mod", "runtime": "mod"},
         {"path": "server", "candidate": "mod", "runtime": "mod"}
@@ -107,6 +108,15 @@
       "modules": [
         {"path": "server", "candidate": "server-mod", "runtime": "mod"},
         {"path": "client", "candidate": "mod", "runtime": "mod"}
+      ]
+    },
+    {
+      "id": "bs3d-quickbar",
+      "directory": "bs3d-Quickbar-Addon",
+      "project": "bs3d-quickbar-addon",
+      "kz": {"branch": "main"},
+      "modules": [
+        {"path": "", "candidate": "mod", "runtime": "mod"}
       ]
     },
     {
@@ -217,7 +227,8 @@
       "directory": "Kizuna-bs3d-gear-Addon",
       "project": "kizuna-bs3d-gear-addon",
       "kz": {"branch": "main", "gametest": [{"task": ":runGametest", "runDirectory": "build/gametest/{name}",
-        "arguments": ["-PgearTestRun={name}", "-PgearTestEula={eula}"]}]},
+        "arguments": ["-PgearTestRun={name}", "-PgearTestEula={eula}"]}],
+        "client": {"screens": {"task": ":runClientTest", "arguments": ["-PgearTestRun=screens", "-PgearTestEula={eula}"], "runDirectory": "build/clienttest/screens", "ok": {"report": "build/clienttest/screens/result.txt"}}}},
       "modules": [
         {"path": "", "candidate": "mod", "runtime": "mod", "coordinate": "dev.kizuna:kizuna-bs3d-gear-addon"}
       ]
@@ -226,7 +237,7 @@
       "id": "human-ui",
       "directory": "Kizuna-Meridian-Human-UI-Addon",
       "project": "kizuna-meridian-human-ui-addon",
-      "kz": {"branch": "main", "client": {"smoke": {"task": ":client:runSmoke", "runDirectory": "client/build/smoke", "ok": {"log": "HUMAN_UI_SMOKE_OK"}}, "opening-demo": {"task": ":client:runSmoke", "arguments": ["-PopeningDemoSmoke=true"], "runDirectory": "client/build/smoke", "ok": {"log": "OPENING_DEMO_JOURNEY_OK MODERN"}}, "opening-demo-classic": {"task": ":client:runSmoke", "arguments": ["-PopeningDemoSmoke=true", "-PopeningDemoClassic=true"], "runDirectory": "client/build/smoke", "ok": {"log": "OPENING_DEMO_JOURNEY_OK CLASSIC"}}}},
+      "kz": {"branch": "main", "client": {"smoke": {"task": ":client:runSmoke", "runDirectory": "client/build/smoke", "ok": {"log": "HUMAN_UI_SMOKE_OK"}}, "opening-demo": {"task": ":client:runSmoke", "arguments": ["-PopeningDemoSmoke=true", "-PsmokeRunDir=build/opening-demo"], "runDirectory": "client/build/opening-demo", "ok": {"log": "OPENING_DEMO_JOURNEY_OK MODERN"}}, "opening-demo-classic": {"task": ":client:runSmoke", "arguments": ["-PopeningDemoSmoke=true", "-PopeningDemoClassic=true", "-PsmokeRunDir=build/opening-demo-classic"], "runDirectory": "client/build/opening-demo-classic", "ok": {"log": "OPENING_DEMO_JOURNEY_OK CLASSIC"}}}},
       "modules": [
         {"path": "client", "candidate": "mod", "runtime": "mod"}
       ]
@@ -254,6 +265,7 @@
     },
     {
       "id": "humanoid-threatening",
+      "version": "0.1.1",
       "directory": "Kizuna-Meridian-Vanilla-Humanoid-Threatening",
       "project": "kizuna-meridian-vanilla-humanoid-threatening",
       "kz": {"branch": "master", "gametest": [{"task": ":fabric:runGametest", "runDirectory": "fabric/build/{name}", "arguments": ["-PgametestRunDir=build/{name}"]}]},
@@ -428,6 +440,7 @@
     },
     {
       "id": "notables",
+      "version": "0.1.1",
       "directory": "Kizuna-Meridian-Notables-Addon",
       "project": "kizuna-meridian-notables-addon",
       "kz": {"branch": "main", "gametest": [{"task": ":fabric:runGametest", "runDirectory": "fabric/build/{name}", "arguments": ["-PgametestRunDir=build/{name}"]}]},
@@ -439,6 +452,7 @@
     },
     {
       "id": "story",
+      "version": "0.1.1",
       "directory": "Kizuna-Meridian-Story-Addon",
       "project": "kizuna-meridian-story-addon",
       "kz": {"branch": "main", "gametest": [{"task": ":fabric:runGametest", "runDirectory": "fabric/build/{name}", "arguments": ["-PgametestRunDir=build/{name}"]}], "client": {"physique": {"task": ":fabric:runClientTest", "arguments": ["-PstoryScene=physique"], "runDirectory": "fabric/build/clienttest", "world": true, "originSelection": true, "ok": {"report": "fabric/build/clienttest-results.txt"}}, "dialogue": {"task": ":fabric:runClientTest", "runDirectory": "fabric/build/clienttest", "world": true, "ok": {"report": "fabric/build/clienttest-results.txt"}}, "reborn": {"task": ":fabric:runClientTest", "arguments": ["-PstoryScene=reborn"], "runDirectory": "fabric/build/clienttest", "world": true, "ok": {"report": "fabric/build/clienttest-results.txt"}}, "grave": {"task": ":fabric:runClientTest", "arguments": ["-PstoryScene=grave", "-PstoryClientSize=1200x800"], "runDirectory": "fabric/build/clienttest", "world": true, "originSelection": true, "ok": {"report": "fabric/build/clienttest-results.txt"}}, "origin_goals": {"task": ":fabric:runClientTest", "arguments": ["-PstoryScene=origin_goals"], "runDirectory": "fabric/build/clienttest", "world": true, "originSelection": true, "ok": {"report": "fabric/build/clienttest-results.txt"}}, "fallen": {"task": ":fabric:runClientTest", "arguments": ["-PstoryScene=fallen"], "runDirectory": "fabric/build/clienttest", "world": true, "ok": {"report": "fabric/build/clienttest-results.txt"}}}},
@@ -446,6 +460,15 @@
         {"path": "shared", "candidate": "library", "runtime": "library"},
         {"path": "server", "candidate": "library", "runtime": "library"},
         {"path": "fabric", "candidate": "mod", "runtime": "mod"}
+      ]
+    },
+    {
+      "id": "merchants",
+      "directory": "Kizuna-Meridian-Merchants-Addon",
+      "project": "kizuna-meridian-merchants-addon",
+      "kz": {"branch": "main", "gametest": [{"task": ":runGametest", "runDirectory": "build/{name}", "arguments": ["-PgametestRunDir=build/{name}"]}]},
+      "modules": [
+        {"path": "", "candidate": "mod", "runtime": "mod", "coordinate": "dev.kizuna.meridian.merchants:kizuna-meridian-merchants-addon"}
       ]
     },
     {
