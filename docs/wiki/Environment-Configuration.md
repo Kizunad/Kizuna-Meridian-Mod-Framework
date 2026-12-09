@@ -30,6 +30,11 @@
 
 文件路径由宿主选择，例如 `config/meridian-environment.toml`；当前环境加载器不注册 Fabric 自动加载入口，也不改变既有 `EnvironmentConfigLoader.load(Path)` 的显式文件语义。Framework 的公共 `dev.kizuna.meridian.config.TomlFile` 接受文件开头的一个 UTF-8 BOM，提供严格 UTF-8、256 KiB 上限、默认资源首次导出、TOML 解析、章节取值和键白名单检查。`readOrExport` 使用创建即失败的写入，竞争创建时读取已经存在的文件；损坏文本、未知键、错误类型和缺失默认资源均抛出带文件名或键路径的错误。加载仍应在启动或宿主明确切换规则时执行，不在每个 tick 读文件。
 
+旧版导出的文件缺新版随包默认里的键时（升级附属后常见），`TomlFile` 按默认文件补上，玩家写过的值、注释和自己加的键原样不动：
+- `TomlFile.load(path, owner, resource, parser)`：补齐后的文本先交给 `parser`，解析通过才把补齐的文件写回，并打一行 info 列出补了哪些键；`parser` 抛错（语法、未知键、非法值）时文件一个字节都不改，照旧拒启。新代码用这个入口。
+- `readOrExport` / `readOrExportAndParse`：没有校验回调，只在内存里补齐让旧文件能启动，不写盘，打一行 info 提示。
+- 补的范围：顶层缺的键插在第一个表头前；已有表里缺的键插在该表末尾；缺的表接在文件末尾；每处上方加一行「以下键是升级时按默认值补上的」。键名或表名带冒号的（实体、维度这类资源 ID）视为玩家可增删的名单项，已有表里缺了不补；表数组、点号键、行内表不补。补完若改动了任何原有值或解析不了，整次放弃，按原文本处理。规则在 `TomlBackfill`。
+
 最小覆盖示例：
 
 ```toml

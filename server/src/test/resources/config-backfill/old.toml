@@ -1,0 +1,10 @@
+# 玩家改过的旧文件。
+interval = 40
+custom_note = "运营方自己加的键"
+
+[limits]
+max_stack = 16
+
+[entities]
+default_enabled = false
+"minecraft:witch" = true

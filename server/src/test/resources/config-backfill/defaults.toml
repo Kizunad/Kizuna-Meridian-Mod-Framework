@@ -1,0 +1,25 @@
+# 随包默认：测试用。
+interval = 20
+# 新版加的顶层键。
+reroll_count = 3
+
+[limits]
+max_stack = 8
+# 新版加在已有表里的键。
+cooldown_seconds = 2.5
+
+[entities]
+default_enabled = true
+"minecraft:villager" = true
+"minecraft:witch" = true
+
+[limits.ranged]
+range = 24
+
+# 新版加的整张表。
+[aim]
+spread = 0.5
+targets = [
+  "head",
+  "chest",
+]

@@ -13,14 +13,18 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.FileAlreadyExistsException;
 import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
 import java.nio.file.StandardOpenOption;
 import java.util.List;
 import java.util.Objects;
 import java.util.Set;
+import java.util.function.Function;
 
 /** 公共 TOML 文件读取与基础类型校验，具体配置结构由各附属定义。 */
 public final class TomlFile {
     public static final int DEFAULT_MAX_BYTES = 262_144;
+
+    private static final System.Logger LOGGER = System.getLogger(TomlFile.class.getName());
 
     private final String source;
 
@@ -85,9 +89,82 @@ public final class TomlFile {
                     return read(path, maxBytes);
                 }
             }
-            return read(path, maxBytes);
+            // 旧版导出的文件缺新加的键时只在内存里补，不写回：调用方随后的取值校验若拒绝，文件得原样留着。
+            TomlBackfill.Result filled = backfill(path, resourceOwner, resourceName, maxBytes);
+            if (filled.changed()) {
+                LOGGER.log(System.Logger.Level.INFO, "{0} 缺键，本次按随包默认值补上（未写回）：{1}",
+                        path, String.join("、", filled.added()));
+            }
+            return filled.text();
         } catch (IOException failure) {
             throw invalid(path.toString(), "读取失败", failure);
+        }
+    }
+
+    public static <T> T load(Path path, Class<?> resourceOwner, String resourceName, Function<String, T> parser) {
+        // 首次导出默认值；旧文件缺键时按默认补上，交给调用方解析通过后再写回。
+        return load(path, resourceOwner, resourceName, DEFAULT_MAX_BYTES, parser);
+    }
+
+    public static <T> T load(Path path, Class<?> resourceOwner, String resourceName, int maxBytes,
+                             Function<String, T> parser) {
+        // 解析器抛错（语法、未知键、非法值）时文件不动；补齐写回失败不挡启动，只记一条警告。
+        Objects.requireNonNull(path, "TOML 配置路径不能为空");
+        Objects.requireNonNull(resourceOwner, "TOML 默认资源所属类不能为空");
+        Objects.requireNonNull(resourceName, "TOML 默认资源名不能为空");
+        Objects.requireNonNull(parser, "TOML 配置解析器不能为空");
+        checkLimit(maxBytes);
+        if (!Files.exists(path)) {
+            return parser.apply(readOrExport(path, resourceOwner, resourceName, maxBytes));
+        }
+        TomlBackfill.Result filled;
+        try {
+            filled = backfill(path, resourceOwner, resourceName, maxBytes);
+        } catch (IOException failure) {
+            throw invalid(path.toString(), "读取失败", failure);
+        }
+        T loaded = parser.apply(filled.text());
+        if (filled.changed()) {
+            try {
+                writeReplacing(path, filled.text());
+                LOGGER.log(System.Logger.Level.INFO, "{0} 缺键，已按随包默认值补上并写回：{1}",
+                        path, String.join("、", filled.added()));
+            } catch (IOException failure) {
+                LOGGER.log(System.Logger.Level.WARNING, "{0} 缺键，本次按随包默认值补上，但写回失败：{1}",
+                        path, failure.toString());
+            }
+        }
+        return loaded;
+    }
+
+    private static TomlBackfill.Result backfill(Path path, Class<?> resourceOwner, String resourceName,
+                                                int maxBytes) throws IOException {
+        // 默认资源缺失或补完超出上限时不补，按原文本走，由调用方照旧报错。
+        String current = read(path, maxBytes);
+        String defaults;
+        try {
+            defaults = readResource(resourceOwner, resourceName, maxBytes);
+        } catch (IllegalArgumentException missingDefaults) {
+            return new TomlBackfill.Result(current, List.of());
+        }
+        TomlBackfill.Result filled = TomlBackfill.fill(current, defaults);
+        if (filled.text().getBytes(StandardCharsets.UTF_8).length > maxBytes) {
+            return new TomlBackfill.Result(current, List.of());
+        }
+        return filled;
+    }
+
+    private static void writeReplacing(Path path, String text) throws IOException {
+        // 先写同目录临时文件再替换，写到一半断电也不留半截配置。
+        Path target = path.toAbsolutePath();
+        Path temporary = target.resolveSibling(target.getFileName() + ".upgrade.tmp");
+        Files.writeString(temporary, text, StandardCharsets.UTF_8);
+        try {
+            Files.move(temporary, target, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
+        } catch (java.nio.file.AtomicMoveNotSupportedException unsupported) {
+            Files.move(temporary, target, StandardCopyOption.REPLACE_EXISTING);
+        } finally {
+            Files.deleteIfExists(temporary);
         }
     }
 
@@ -128,7 +205,7 @@ public final class TomlFile {
     }
 
     public static TomlTable readOrExportAndParse(Path path, Class<?> resourceOwner, String resourceName) {
-        // 首次加载创建默认文件，后续加载损坏文件时直接失败。
+        // 首次加载创建默认文件，后续加载损坏文件时直接失败；缺键在内存里按默认补上。
         return readOrExportAndParse(path, resourceOwner, resourceName, DEFAULT_MAX_BYTES);
     }
 
