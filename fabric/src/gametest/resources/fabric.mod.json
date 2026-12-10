@@ -10,7 +10,8 @@
       "dev.kizuna.meridian.fabric.BetaProbeAddon"
     ],
     "fabric-gametest": [
-      "dev.kizuna.meridian.fabric.MeridianCommandsGameTest"
+      "dev.kizuna.meridian.fabric.MeridianCommandsGameTest",
+      "dev.kizuna.meridian.fabric.ConfigLogGameTest"
     ]
   },
   "depends": {

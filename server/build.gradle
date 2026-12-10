@@ -2,6 +2,9 @@ description = '权威身体计算、协议处理与宿主接入接口。'
 
 dependencies {
     api libs.tomlj
+    // 游戏里由 Minecraft 自带 slf4j；纯 JVM 用法不强加这个依赖，ConfigLog 找不到它就退回 System.Logger。
+    compileOnly libs.slf4j.api
+    testImplementation libs.slf4j.api
     testImplementation libs.junit4
 }
 

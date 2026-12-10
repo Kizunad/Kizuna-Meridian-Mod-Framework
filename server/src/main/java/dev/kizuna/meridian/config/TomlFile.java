@@ -24,8 +24,6 @@ import java.util.function.Function;
 public final class TomlFile {
     public static final int DEFAULT_MAX_BYTES = 262_144;
 
-    private static final System.Logger LOGGER = System.getLogger(TomlFile.class.getName());
-
     private final String source;
 
     public TomlFile(String source) {
@@ -92,8 +90,7 @@ public final class TomlFile {
             // 旧版导出的文件缺新加的键时只在内存里补，不写回：调用方随后的取值校验若拒绝，文件得原样留着。
             TomlBackfill.Result filled = backfill(path, resourceOwner, resourceName, maxBytes);
             if (filled.changed()) {
-                LOGGER.log(System.Logger.Level.INFO, "{0} 缺键，本次按随包默认值补上（未写回）：{1}",
-                        path, String.join("、", filled.added()));
+                ConfigLog.filled(path + " 缺键，本次按随包默认值补上（未写回）", filled.added());
             }
             return filled.text();
         } catch (IOException failure) {
@@ -127,11 +124,9 @@ public final class TomlFile {
         if (filled.changed()) {
             try {
                 writeReplacing(path, filled.text());
-                LOGGER.log(System.Logger.Level.INFO, "{0} 缺键，已按随包默认值补上并写回：{1}",
-                        path, String.join("、", filled.added()));
+                ConfigLog.filled(path + " 缺键，已按随包默认值补上并写回", filled.added());
             } catch (IOException failure) {
-                LOGGER.log(System.Logger.Level.WARNING, "{0} 缺键，本次按随包默认值补上，但写回失败：{1}",
-                        path, failure.toString());
+                ConfigLog.warn(path + " 缺键，本次按随包默认值补上，但写回失败：" + failure);
             }
         }
         return loaded;
