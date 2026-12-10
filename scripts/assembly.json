@@ -505,6 +505,24 @@
       ]
     },
     {
+      "id": "combo",
+      "directory": "Kizuna-Meridian-Combo-Addon",
+      "project": "kizuna-meridian-combo-addon",
+      "kz": {"branch": "main", "client": {"combo": {"task": ":runClientGametest", "runDirectory": "build/{name}", "arguments": ["-PclienttestRunDir=build/{name}"], "ok": {"screenshots": "build/{name}/screenshots"}}}},
+      "modules": [
+        {"path": "", "candidate": "mod", "runtime": "mod", "coordinate": "dev.kizuna.meridian.combo:kizuna-meridian-combo-addon"}
+      ]
+    },
+    {
+      "id": "auto-attack",
+      "directory": "Kizuna-Meridian-Auto-Attack-Addon",
+      "project": "kizuna-meridian-auto-attack-addon",
+      "kz": {"branch": "main", "gametest": [{"task": ":runGametest", "runDirectory": "build/{name}", "arguments": ["-PgametestRunDir=build/{name}"]}], "client": {"auto-attack": {"task": ":runClientGametest", "runDirectory": "build/{name}", "arguments": ["-PclienttestRunDir=build/{name}"], "ok": {"screenshots": "build/{name}/screenshots"}}}},
+      "modules": [
+        {"path": "", "candidate": "mod", "runtime": "mod", "coordinate": "dev.kizuna.meridian.autoattack:kizuna-meridian-auto-attack-addon"}
+      ]
+    },
+    {
       "id": "golem",
       "directory": "Kizuna-Meridian-Vanilla-Golem-Threatening",
       "project": "kizuna-meridian-vanilla-golem-threatening",
