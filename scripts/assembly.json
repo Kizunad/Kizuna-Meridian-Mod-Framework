@@ -505,6 +505,17 @@
       ]
     },
     {
+      "id": "contributors",
+      "directory": "Kizuna-Meridian-Contributor-NPCs",
+      "project": "kizuna-meridian-contributor-npcs",
+      "kz": {"branch": "main",
+        "gametest": [{"task": ":runGametest", "runDirectory": "build/{name}", "arguments": ["-PgametestRunDir=build/{name}"]}],
+        "client": {"campfire": {"task": ":runClientGametest", "runDirectory": "build/{name}", "arguments": ["-PclienttestRunDir=build/{name}"], "ok": {"screenshots": "build/{name}/screenshots"}}}},
+      "modules": [
+        {"path": "", "candidate": "mod", "runtime": "mod", "coordinate": "dev.kizuna.meridian.contributors:kizuna-meridian-contributor-npcs"}
+      ]
+    },
+    {
       "id": "combat-ui",
       "directory": "Kizuna-Meridian-Combat-UI-Addon",
       "project": "kizuna-meridian-combat-ui-addon",
