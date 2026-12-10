@@ -427,6 +427,17 @@
       ]
     },
     {
+      "id": "medical",
+      "directory": "Kizuna-Meridian-Medical-Addon",
+      "project": "kizuna-meridian-medical-addon",
+      "kz": {"branch": "main",
+        "gametest": [{"task": ":runGametest", "runDirectory": "build/{name}", "arguments": ["-PgametestRunDir=build/{name}"]}],
+        "client": {"care": {"task": ":runClientGametest", "runDirectory": "build/{name}", "arguments": ["-PclienttestRunDir=build/{name}"], "ok": {"screenshots": "build/{name}/screenshots"}}}},
+      "modules": [
+        {"path": "", "candidate": "mod", "runtime": "mod", "coordinate": "dev.kizuna.meridian.medical:kizuna-meridian-medical-addon"}
+      ]
+    },
+    {
       "id": "humanoid-dummy",
       "directory": "Kizuna-Meridian-Humanoid-Dummy-Addon",
       "project": "kizuna-meridian-humanoid-dummy-addon",
