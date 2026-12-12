@@ -114,7 +114,11 @@
       "id": "bs3d-quickbar",
       "directory": "bs3d-Quickbar-Addon",
       "project": "bs3d-quickbar-addon",
-      "kz": {"branch": "main"},
+      "kz": {"branch": "main",
+        "gametest": [{"task": ":runGametest", "runDirectory": "build/{name}", "arguments": ["-PgametestRunDir=build/{name}"]}],
+        "client": {
+          "accessory-draw": {"task": ":runClientGametest", "runDirectory": "build/{name}", "arguments": ["-PclienttestRunDir=build/{name}"], "ok": {"screenshots": "build/{name}/screenshots"}},
+          "wheel": {"task": ":runClientGametest", "runDirectory": "build/{name}", "arguments": ["-PclienttestRunDir=build/{name}", "-PclienttestScene=wheel"], "ok": {"screenshots": "build/{name}/screenshots"}}}},
       "modules": [
         {"path": "", "candidate": "mod", "runtime": "mod"}
       ]
