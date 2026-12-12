@@ -516,6 +516,17 @@
       ]
     },
     {
+      "id": "roads",
+      "directory": "Kizuna-Meridian-Roads",
+      "project": "kizuna-meridian-roads",
+      "kz": {"branch": "main",
+        "gametest": [{"task": ":runGametest", "runDirectory": "build/{name}", "arguments": ["-PgametestRunDir=build/{name}"]}],
+        "client": {"roads": {"task": ":runClientGametest", "runDirectory": "build/{name}", "arguments": ["-PclienttestRunDir=build/{name}"], "ok": {"report": "build/{name}/roads-client-results.txt"}}}},
+      "modules": [
+        {"path": "", "candidate": "mod", "runtime": "mod", "coordinate": "dev.kizuna.meridian.roads:kizuna-meridian-roads"}
+      ]
+    },
+    {
       "id": "combat-ui",
       "directory": "Kizuna-Meridian-Combat-UI-Addon",
       "project": "kizuna-meridian-combat-ui-addon",
