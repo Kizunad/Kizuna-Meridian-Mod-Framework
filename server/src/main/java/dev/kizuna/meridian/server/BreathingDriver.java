@@ -292,7 +292,7 @@ final class BreathingDriver<C> {
         BreathingView before = view(body);
         if (body.vitality().dead() || before.getCapacityLiters() <= 0) {
             stop();
-            status = "呼吸器官无法工作";
+            status = "呼吸器官失去功能";
             return;
         }
         if (automatic && before.getStaminaRatio() < profile.getAutomatic().getMinimumStaminaRatio()) {
@@ -359,7 +359,7 @@ final class BreathingDriver<C> {
         } else {
             releaseBodyAction();
         }
-        status = inhaling ? "吸气 · 引导空间气流汇入口鼻" : "呼气 · 引导空间气流向外扩散";
+        status = inhaling ? "吸气 · 吸入灵气" : "呼气 · 呼出灵气";
         BreathingView after = view(session.read());
         if (automatic && after.getStaminaRatio() < profile.getAutomatic().getMinimumStaminaRatio()) {
             waitForAutomaticStamina(now);
@@ -401,7 +401,7 @@ final class BreathingDriver<C> {
         BreathingView current = view(body);
         if (body.vitality().dead() || current.getCapacityLiters() <= 0) {
             stop();
-            status = "呼吸器官无法工作";
+            status = "呼吸器官失去功能";
             return;
         }
         if (current.getStaminaRatio() < profile.getAutomatic().getResumeStaminaRatio()) {
