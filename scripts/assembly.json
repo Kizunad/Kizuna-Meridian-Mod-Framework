@@ -104,7 +104,7 @@
       "id": "bs3d-pocket",
       "directory": "bs3d-Pocket-Addon",
       "project": "bs3d-pocket-addon",
-      "kz": {"branch": "master", "client": {"e-page": {"task": ":client:runSmoke", "arguments": ["-PsmokeMode=integrated", "-PsmokeRun={name}"], "runDirectory": "build/smoke/{name}/client", "ok": {"log": "POCKET_SMOKE_OK"}}}},
+      "kz": {"branch": "master", "gametest": [{"task": ":server:runGametest", "runDirectory": "build/gametest/{name}", "arguments": ["-PgametestRun={name}"]}], "client": {"e-page": {"task": ":client:runSmoke", "arguments": ["-PsmokeMode=integrated", "-PsmokeRun={name}"], "runDirectory": "build/smoke/{name}/client", "ok": {"log": "POCKET_SMOKE_OK"}}}},
       "modules": [
         {"path": "server", "candidate": "server-mod", "runtime": "mod"},
         {"path": "client", "candidate": "mod", "runtime": "mod"}
