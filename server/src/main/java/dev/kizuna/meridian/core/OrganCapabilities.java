@@ -8,13 +8,21 @@ import java.util.List;
 
 /** 从实际器官定义和权威曲线派生摄入与吞吐，不修改基础构型。 */
 public final class OrganCapabilities {
+    private static final List<OrganTraits> TRAITS = java.util.ServiceLoader.load(OrganTraits.class).stream()
+            .map(java.util.ServiceLoader.Provider::get)
+            .sorted(Comparator.comparing(OrganTraits::progressKey))
+            .toList();
+
     private OrganCapabilities() {
         // 宿主和核心结算共用纯计算，不缓存另一份有效能力状态。
     }
 
     public static double intakeMultiplier(BodySnapshot body, Anatomy.OrganId organId) {
         // 宿主采样体积与核心摄入上限采用同一时刻的倍率。
-        return multiplier(body, organId, CapabilityModifier.Attribute.INTAKE);
+        // 找不到器官时沿用旧行为只读曲线，不在查询入口新增拒绝。
+        double traits = body.structure().organs().stream().filter(organ -> organ.id().equals(organId)).findFirst()
+                .map(organ -> traits(body, organ).intake()).orElse(1.0);
+        return finite(multiplier(body, organId, CapabilityModifier.Attribute.INTAKE) * traits);
     }
 
     /** 一组器官里当前摄入倍率最高的一个，供吐纳窗口显示；组为空时是单位倍率。 */
@@ -46,8 +54,10 @@ public final class OrganCapabilities {
         if (endurance == null || health <= 0) {
             return new WorkBudget(0, 0, 0);
         }
-        double work = (endurance.enduranceJoules() - state.fatigueJoules()) * health;
-        return new WorkBudget(health, endurance.maximumWatts() * work / endurance.enduranceJoules(), work);
+        // 耐力倍率只放大剩余可做的总功，功率上限仍按剩余疲劳比例算。
+        double remaining = (endurance.enduranceJoules() - state.fatigueJoules()) * health;
+        double work = remaining * enduranceFactor(body, definition);
+        return new WorkBudget(health, endurance.maximumWatts() * remaining / endurance.enduranceJoules(), work);
     }
 
     public static double intakePerSecond(BodySnapshot body, Anatomy.OrganId organId) {
@@ -67,7 +77,7 @@ public final class OrganCapabilities {
     static double throughput(BodyView body, Anatomy.OrganDefinition definition) {
         // 运输候选按自己的游标求值，既有预约不因倍率到期被重新收费。
         double multiplier = multiplier(body, definition.id(), CapabilityModifier.Attribute.THROUGHPUT);
-        return finite(definition.throughputPerSecond() * multiplier);
+        return finite(definition.throughputPerSecond() * multiplier * traits(body, definition).throughput());
     }
 
     static double intakeLimit(BodySnapshot body, Anatomy.OrganDefinition definition, long endMillis) {
@@ -75,7 +85,59 @@ public final class OrganCapabilities {
         List<CapabilityModifier> modifiers = modifiers(body, definition.id());
         double seconds = CapabilityCurves.effectiveSeconds(modifiers, CapabilityModifier.Attribute.INTAKE,
                 body.settledAt().elapsedMillis(), endMillis);
-        return finite(definition.intake().maxQiPerSecond() * seconds);
+        return finite(definition.intake().maxQiPerSecond() * seconds * traits(body, definition).intake());
+    }
+
+    /** 器官疲劳恢复的有效半衰期：特质的恢复倍率越大，半衰期越短；0 仍表示不自然恢复。 */
+    static double recoveryHalfLifeSeconds(BodyView body, Anatomy.OrganDefinition definition) {
+        double base = definition.endurance() == null ? 0 : definition.endurance().recoveryHalfLifeSeconds();
+        if (base == 0) {
+            return 0;
+        }
+        return finite(base / traits(body, definition).recovery());
+    }
+
+    /** 器官已经占用的真元体积加上正在送往它的在途预约；缩容不能低于这个数。 */
+    public static double committedVolume(BodySnapshot body, Anatomy.OrganId organId) {
+        definition(body, organId);
+        var accounts = new QiAccounts(body);
+        double reserved = 0;
+        for (QiTransit transit : body.transits()) {
+            Anatomy.Connection route = accounts.connection(transit.connectionId());
+            QiAccounts.Endpoint target = accounts.endpoint(route.to());
+            if (target != null && target.id().equals(organId)) {
+                reserved += transit.cargo().volume();
+            }
+        }
+        return accounts.organ(organId).occupiedVolume() + reserved;
+    }
+
+    /** 这个器官的耐力倍率：每焦耳做功记 1/倍率 的疲劳；没有附属特质时为 1。 */
+    public static double enduranceFactor(BodySnapshot body, Anatomy.OrganId organId) {
+        return enduranceFactor(body, definition(body, organId));
+    }
+
+    static double enduranceFactor(BodyView body, Anatomy.OrganDefinition definition) {
+        return finite(traits(body, definition).endurance());
+    }
+
+    /** 各附属特质对这个器官的倍率之积；没有附属进度时为单位倍率。 */
+    static OrganTraits.Factors traits(BodyView body, Anatomy.OrganDefinition definition) {
+        double intake = 1;
+        double throughput = 1;
+        double recovery = 1;
+        double endurance = 1;
+        for (var source : TRAITS) {
+            var progress = body.addonProgress().get(source.progressKey());
+            if (progress != null) {
+                var factors = source.factors(progress, definition);
+                intake *= factors.intake();
+                throughput *= factors.throughput();
+                recovery *= factors.recovery();
+                endurance *= factors.endurance();
+            }
+        }
+        return new OrganTraits.Factors(intake, throughput, recovery, endurance);
     }
 
     private static double multiplier(BodyView body, Anatomy.OrganId organId,

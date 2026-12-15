@@ -49,7 +49,9 @@ final class OpeningEfforts {
                 double enduranceJoules = definition.endurance().enduranceJoules();
                 double powerReserveJoules = effort.watts() * enduranceJoules / definition.endurance().maximumWatts();
                 double remainingWorkJoules = (enduranceJoules - state.fatigueJoules()) * healthFraction;
-                availableWorkJoules = StrictMath.max(0, remainingWorkJoules - powerReserveJoules);
+                // 耐力倍率把剩余疲劳整体折成更多可做的功（功率留量同比放大），与扣疲劳时的折算一致。
+                availableWorkJoules = StrictMath.max(0, remainingWorkJoules - powerReserveJoules)
+                        * OrganCapabilities.enduranceFactor(body, definition);
             }
             availableSeconds = StrictMath.min(availableSeconds, availableWorkJoules / effort.watts());
         }
@@ -143,7 +145,9 @@ final class OpeningEfforts {
             AnatomyState.Organ state = organs.get(index);
             if (state.id().equals(id)) {
                 double healthFraction = organHealth(body, definition, state);
-                double fatigueJoules = state.fatigueJoules() + workJoules / healthFraction;
+                // 耐力倍率越大，同样的做功记的疲劳越少；定义里的耐力上限不变。
+                double fatigueJoules = state.fatigueJoules()
+                        + workJoules / (healthFraction * OrganCapabilities.enduranceFactor(body, definition));
                 var charged = new AnatomyState.Organ(id, state.hp(), state.buffer(), state.process(), fatigueJoules);
                 organs.set(index, charged);
             }
@@ -159,14 +163,15 @@ final class OpeningEfforts {
             Anatomy.OrganDefinition definition = body.structure().organs().stream()
                     .filter(organ -> organ.id().equals(state.id())).findFirst().orElseThrow();
             Anatomy.OrganEndurance endurance = definition.endurance();
-            if (endurance == null || endurance.recoveryHalfLifeSeconds() == 0 || occupiedOrgans.contains(state.id())
+            double halfLifeSeconds = OrganCapabilities.recoveryHalfLifeSeconds(body, definition);
+            if (endurance == null || halfLifeSeconds == 0 || occupiedOrgans.contains(state.id())
                     || state.fatigueJoules() == 0 || organHealth(body, definition, state) == 0) {
                 recovered.add(state);
                 continue;
             }
             double durationSeconds = millis / MILLIS_PER_SECOND;
             // 先乘后除固定舍入位置，避免拆段后疲劳出现额外误差。
-            double exponent = -LOG_TWO * durationSeconds / endurance.recoveryHalfLifeSeconds();
+            double exponent = -LOG_TWO * durationSeconds / halfLifeSeconds;
             double remainingFraction = StrictMath.exp(exponent);
             double decayedFatigue = state.fatigueJoules() * remainingFraction;
             double fatigueJoules = decayedFatigue;

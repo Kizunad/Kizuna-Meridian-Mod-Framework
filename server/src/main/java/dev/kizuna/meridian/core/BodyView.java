@@ -16,4 +16,5 @@ interface BodyView {
     List<BodyAction.Active> actions();
     OpeningTask openingTask();
     List<CapabilityModifier> modifiers();
+    java.util.Map<String, com.google.protobuf.Any> addonProgress();
 }

@@ -122,23 +122,27 @@ public final class TissueCapabilities {
         // 同一活动和时间推进都读已提交的特质；每个来源只影响它声明的组织。
         double curveEndurance = curves.endurance();
         double curveBurst = curves.burst();
+        double curveStrength = curves.strength();
         double endurance = curveEndurance;
         double burst = curveBurst;
+        double strength = curveStrength;
         for (var source : TRAITS) {
             var progress = body.addonProgress().get(source.progressKey());
             if (progress != null) {
                 var factors = source.factors(progress, tissue);
                 endurance *= factors.endurance();
                 burst *= factors.burst();
+                strength *= factors.strength();
             }
         }
-        if (burst == curveBurst && endurance == curveEndurance) {
+        if (burst == curveBurst && endurance == curveEndurance && strength == curveStrength) {
             return curves;
         }
-        if (!Double.isFinite(endurance) || endurance <= 0 || !Double.isFinite(burst) || burst <= 0) {
+        if (!Double.isFinite(endurance) || endurance <= 0 || !Double.isFinite(burst) || burst <= 0
+                || !Double.isFinite(strength) || strength <= 0) {
             throw MeridianErrors.rejectTransport(TransportRejectionReason.NUMERIC_LIMIT);
         }
-        return new Multipliers(curves.strength(), burst, endurance, curves.tempo());
+        return new Multipliers(strength, burst, endurance, curves.tempo());
     }
 
     private static Anatomy.TissueCapacity availableCapacity(VitalityState vitality,

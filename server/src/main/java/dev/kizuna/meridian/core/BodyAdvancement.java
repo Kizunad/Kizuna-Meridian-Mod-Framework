@@ -130,6 +130,12 @@ final class BodyAdvancement implements BodyView {
         return original.modifiers();
     }
 
+    @Override
+    public java.util.Map<String, com.google.protobuf.Any> addonProgress() {
+        // 附属进度在一次推进内不变，特质按推进前已提交的值求。
+        return original.addonProgress();
+    }
+
     static List<CapabilityModifier> remainingModifiers(BodySnapshot original, TimeCursor time,
                                                        VitalityState vitality) {
         // 到期删除与死亡清空只在输出边界应用，内部曲线评估仍按同一时刻自动失效。

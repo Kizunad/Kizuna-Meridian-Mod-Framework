@@ -210,7 +210,7 @@ public final class MeridianProtocol {
             case PAUSE_MERIDIAN_OPENING -> new Anatomy.MeridianId(command.getPauseMeridianOpening().getMeridianId());
             case DEBUG_QI -> dev.kizuna.meridian.core.QiDebugging.validate(command.getDebugQi());
             case DAMAGE_BODY, HEAL_BODY, RESTORE_FATIGUE, CONFIRM_BODY_DEATH, SET_PART_HEALTH_LIMITS,
-                    REVIVE_BODY -> HealthProtobuf.validateCommand(command);
+                    SET_ORGAN_CAPACITIES, REVIVE_BODY -> HealthProtobuf.validateCommand(command);
             case SET_ADDON_PROGRESS -> dev.kizuna.meridian.core.AddonProgress.validateEntry(
                     command.getSetAddonProgress().getId(), command.getSetAddonProgress().getProgress());
             case OPERATION_NOT_SET -> throw MeridianErrors.invalid(Protocol.MISSING_COMMAND);

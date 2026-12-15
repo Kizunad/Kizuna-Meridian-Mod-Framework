@@ -17,6 +17,7 @@ import dev.kizuna.meridian.protocol.pb.HealthMessages.Healing;
 import dev.kizuna.meridian.protocol.pb.HealthMessages.HealthResult;
 import dev.kizuna.meridian.protocol.pb.HealthMessages.HpLoss;
 import dev.kizuna.meridian.protocol.pb.HealthMessages.PartHealthLimit;
+import dev.kizuna.meridian.protocol.pb.HealthMessages.OrganCapacity;
 import dev.kizuna.meridian.protocol.pb.HealthMessages.RestoreFatigue;
 import dev.kizuna.meridian.protocol.pb.MeridianMessages.BodyCommand;
 
@@ -31,7 +32,8 @@ public final class HealthProtobuf {
     public static boolean isHealthCommand(BodyCommand command) {
         // 宿主可信入口与回执都使用同一操作集合，避免新操作漏过默认拒绝。
         return command.hasDamageBody() || command.hasHealBody() || command.hasRestoreFatigue()
-                || command.hasConfirmBodyDeath() || command.hasSetPartHealthLimits() || command.hasReviveBody();
+                || command.hasConfirmBodyDeath() || command.hasSetPartHealthLimits() || command.hasReviveBody()
+                || command.hasSetOrganCapacities();
     }
 
     public static void validateCommand(BodyCommand command) {
@@ -51,6 +53,16 @@ public final class HealthProtobuf {
                 for (PartHealthLimit limit : request.getLimitsList()) {
                     new Anatomy.PartId(limit.getPartId());
                     require(targets.add(limit.getPartId()) && positive(limit.getMaxHp()));
+                }
+            }
+            case SET_ORGAN_CAPACITIES -> {
+                // 与部位上限同样：有来源、1–256 个唯一器官、正数容量。
+                var request = command.getSetOrganCapacities();
+                new DefinitionId(request.getSourceId());
+                require(request.getCapacitiesCount() > 0 && request.getCapacitiesCount() <= 256);
+                for (OrganCapacity capacity : request.getCapacitiesList()) {
+                    new Anatomy.OrganId(capacity.getOrganId());
+                    require(targets.add(capacity.getOrganId()) && positive(capacity.getVolumeCapacity()));
                 }
             }
             case HEAL_BODY -> {

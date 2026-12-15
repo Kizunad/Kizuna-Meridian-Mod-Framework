@@ -456,7 +456,8 @@ public final class BodyActivityExecution {
         var candidate = BodyProtobuf.toMessage(body).toBuilder();
         int index = body.organStates().indexOf(state);
         candidate.setOrganStates(index, candidate.getOrganStates(index).toBuilder()
-                .setFatigueJoules(state.fatigueJoules() + effort.getWatts() * effort.getSeconds() / budget.health()));
+                .setFatigueJoules(state.fatigueJoules() + effort.getWatts() * effort.getSeconds()
+                        / (budget.health() * OrganCapabilities.enduranceFactor(body, id))));
         return BodyProtobuf.fromMessage(candidate.build());
     }
 }

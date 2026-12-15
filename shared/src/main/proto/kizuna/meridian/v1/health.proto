@@ -57,6 +57,19 @@ message PartHealthLimit {
   double max_hp = 2;
 }
 
+// 可信效果调整器官实际的真元容量（构型里的 volume_capacity），做法同 SetPartHealthLimits：
+// 只改这具身体的构型、不改模板，增量和撤销归提供效果的宿主自己记。
+// 新容量不能低于器官当前占用加在途预约的体积，否则整批拒绝（真元不会因为缩容凭空消失）。
+message SetOrganCapacities {
+  string source_id = 1;
+  repeated OrganCapacity capacities = 2;
+}
+
+message OrganCapacity {
+  string organ_id = 1;
+  double volume_capacity = 2;
+}
+
 // 跨语言宿主可将此消息交给任何语言实现的 Addon，替换框架默认处理器。
 message DamageContext {
   BodySnapshot body = 1;

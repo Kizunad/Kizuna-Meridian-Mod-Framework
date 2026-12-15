@@ -116,6 +116,25 @@ final class BodyHealthExecution {
                             state.toBuilder().setHp(Math.min(state.getHp(), limit.getMaxHp())));
                 }
             }
+            case SET_ORGAN_CAPACITIES -> {
+                for (OrganCapacity capacity : command.getSetOrganCapacities().getCapacitiesList()) {
+                    var definition = candidate.getStructure().getOrgansList().stream()
+                            .filter(organ -> organ.getId().equals(capacity.getOrganId())).findFirst()
+                            .orElseThrow(() -> MeridianErrors.rejectHealth(FailureCode.MODULE_NOT_FOUND));
+                    var structure = candidate.getStructure().toBuilder();
+                    structure.setOrgans(structure.getOrgansList().indexOf(definition),
+                            definition.toBuilder().setVolumeCapacity(capacity.getVolumeCapacity()));
+                    candidate.setStructure(structure);
+                }
+                // 缩容不能把已存或在途的真元挤掉：每个改过的器官都要装得下占用加预约。
+                for (OrganCapacity capacity : command.getSetOrganCapacities().getCapacitiesList()) {
+                    var organ = new dev.kizuna.meridian.core.Anatomy.OrganId(capacity.getOrganId());
+                    if (dev.kizuna.meridian.core.OrganCapabilities.committedVolume(body, organ)
+                            > capacity.getVolumeCapacity() + 1e-9) {
+                        throw MeridianErrors.rejectHealth(FailureCode.CAPACITY_EXCEEDED);
+                    }
+                }
+            }
             default -> throw MeridianErrors.invalid(MeridianErrors.Health.REQUEST);
         }
 

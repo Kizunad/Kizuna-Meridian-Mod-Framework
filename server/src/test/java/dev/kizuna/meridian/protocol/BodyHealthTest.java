@@ -205,6 +205,42 @@ public class BodyHealthTest {
     }
 
     @Test
+    public void organCapacityCanGrowButNeverBelowWhatItHolds() {
+        // 扩容只改这具身体的构型；缩到装不下已存加在途的真元时整批拒绝、身体不变；缺器官、重复、非正数都拒绝。
+        BodySnapshot initial = body();
+        var store = new InMemoryBodyStore(List.of(initial), List.of());
+        var handler = handler(store, payload -> { throw new AssertionError("容量调整不调用伤害策略"); }, true);
+        var organ = initial.structure().organs().get(0);
+        double held = dev.kizuna.meridian.core.OrganCapabilities.committedVolume(initial, organ.id());
+        assertTrue(held > 0);
+        var grow = BodyCommand.newBuilder().setSetOrganCapacities(SetOrganCapacities.newBuilder()
+                .setSourceId("sample:kidney").addCapacities(OrganCapacity.newBuilder()
+                        .setOrganId(organ.id().value()).setVolumeCapacity(organ.volumeCapacity() * 2)));
+        assertTrue(MeridianProtocol.decodeResponse(handler.handleHealthEffect("host", request("grow", 0, grow)))
+                .hasCommandCommitted());
+        BodySnapshot grown = store.find(initial.id()).orElseThrow();
+        assertEquals(organ.volumeCapacity() * 2, grown.structure().organs().get(0).volumeCapacity(), 0);
+        assertEquals(initial.organStates(), grown.organStates());
+        var shrink = BodyCommand.newBuilder().setSetOrganCapacities(SetOrganCapacities.newBuilder()
+                .setSourceId("sample:kidney").addCapacities(OrganCapacity.newBuilder()
+                        .setOrganId(organ.id().value()).setVolumeCapacity(held / 2)));
+        failure(handler.handleHealthEffect("host", request("shrink", 1, shrink)), FailureCode.CAPACITY_EXCEEDED);
+        assertEquals(grown, store.find(initial.id()).orElseThrow());
+        var missing = BodyCommand.newBuilder().setSetOrganCapacities(SetOrganCapacities.newBuilder()
+                .setSourceId("sample:kidney").addCapacities(OrganCapacity.newBuilder()
+                        .setOrganId("missing").setVolumeCapacity(10)));
+        failure(handler.handleHealthEffect("host", request("missing", 1, missing)), FailureCode.MODULE_NOT_FOUND);
+        var duplicate = grow.clone();
+        duplicate.setSetOrganCapacities(duplicate.getSetOrganCapacities().toBuilder()
+                .addCapacities(duplicate.getSetOrganCapacities().getCapacities(0)));
+        assertThrows(IllegalArgumentException.class, () -> HealthProtobuf.validateCommand(duplicate.build()));
+        var negative = BodyCommand.newBuilder().setSetOrganCapacities(SetOrganCapacities.newBuilder()
+                .setSourceId("sample:kidney").addCapacities(OrganCapacity.newBuilder()
+                        .setOrganId(organ.id().value()).setVolumeCapacity(-1)));
+        assertThrows(IllegalArgumentException.class, () -> HealthProtobuf.validateCommand(negative.build()));
+    }
+
+    @Test
     public void externalDeathKeepsInjuriesAndReleasesQiOnlyOnceAcrossHostProtocol() {
         // 原版死亡不是另一次身体伤害，局部 HP 必须原样保存且只清算一次资源。
         BodySnapshot initial = body();

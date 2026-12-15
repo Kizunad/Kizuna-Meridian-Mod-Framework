@@ -71,6 +71,7 @@ message BodyCommand {
     FillModuleTags fill_module_tags = 30; // 仅可信构型维护入口，追加缺少的标签，不删除或替换已有标签。
     ReviveBody revive_body = 31; // 仅可信健康入口；死体复活与寿元支出原子提交。
     RaiseTrainingGrowth raise_training_growth = 32; // 仅可信训练入口；把组织已巩固的训练成长抬到给定值，只升不降。
+    SetOrganCapacities set_organ_capacities = 33; // 仅可信健康入口；调整器官实际真元容量，不低于占用加预约。
   }
 }
 
