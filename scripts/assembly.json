@@ -84,7 +84,7 @@
       "id": "bs3d",
       "directory": "backpack-and-storage-3D",
       "project": "backpack-storage-3d",
-      "kz": {"branch": "main", "gametest": [{"task": ":server:runGametest", "runDirectory": "build/gametest/{name}", "arguments": ["-PgametestRun={name}"]}], "client": {"accessory-strip": {"task": ":client:runClientAccessoryStrip", "arguments": ["-PclienttestRunDir=build/{name}"], "runDirectory": "client/build/{name}", "ok": {"screenshots": "client/build/{name}/screenshots"}}, "help-demos": {"task": ":client:runClientHelpDemos", "arguments": ["-PhelpDemoRun={name}"], "runDirectory": "client/build/clienttest-help/{name}", "ok": {"log": "BS3D_HELP_DEMOS_OK"}}}},
+      "kz": {"branch": "main", "gametest": [{"task": ":server:runGametest", "runDirectory": "build/gametest/{name}", "arguments": ["-PgametestRun={name}"]}], "client": {"accessory-strip": {"task": ":client:runClientAccessoryStrip", "arguments": ["-PclienttestRunDir=build/{name}"], "runDirectory": "client/build/{name}", "ok": {"screenshots": "client/build/{name}/screenshots"}}, "help-demos": {"task": ":client:runClientHelpDemos", "arguments": ["-PhelpDemoRun={name}"], "runDirectory": "client/build/clienttest-help/{name}", "ok": {"log": "BS3D_HELP_DEMOS_OK"}}, "bag-shots": {"task": ":client:runClientBagShots", "arguments": ["-PclienttestRunDir=build/{name}"], "runDirectory": "client/build/{name}", "ok": {"log": "BS3D_BAG_SHOTS_OK"}}}},
       "modules": [
         {"path": "server", "candidate": "mod", "runtime": "mod"},
         {"path": "client", "candidate": "mod", "runtime": "mod"}
