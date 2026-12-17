@@ -447,7 +447,16 @@ public final class BodyCommandHandler<C> {
                         // 策略只计算一次；默认策略和生物附属均通过固定方案进入同一事务。
                         var context = HealthMessages.DamageContext.newBuilder().setBody(BodyProtobuf.toMessage(body))
                                 .setDamage(command.getDamageBody()).build();
-                        resolution = HealthProtobuf.decodeResolution(damageHandler.resolve(HealthProtobuf.encodeContext(context)));
+                        if (InMemoryBodyStore.verifyComputed()) {
+                            // 校验开关打开时走旧的字节入口，单测和对照探针拿它当新旧比较的基准。
+                            resolution = HealthProtobuf.decodeResolution(
+                                    damageHandler.resolve(HealthProtobuf.encodeContext(context)));
+                        } else {
+                            // 对象入口：不编字节，策略不再整份解码校验身体；返回的方案照旧完整校验。
+                            HealthProtobuf.validateCoreContext(context);
+                            resolution = damageHandler.resolve(context);
+                            HealthProtobuf.validateResolution(resolution);
+                        }
                     }
                     BodyHealthExecution.Result result = BodyHealthExecution.calculate(body, command, resolution);
                     healthFact = result.fact();
@@ -546,11 +555,19 @@ public final class BodyCommandHandler<C> {
 
         // 在暂存之前完成协议校验，避免提交一个自身无法编码或恢复的状态。
         BodyProtobuf.toMessage(after);
-        MeridianProtocol.validateReceipt(receipt);
+        if (!(transaction instanceof ComputedStaging)) {
+            // 核心自带的存储在 stage 里改动任何状态之前同样校验回执，这里不重复。
+            MeridianProtocol.validateReceipt(receipt);
+        }
         MeridianProtocol.validateResponse(committed(requestId, committed));
 
         // stage 同时校验 revision、身体身份和回执关系；它成功返回后才允许事务发布。
-        transaction.stage(after, receipt);
+        // after 是上面用事务快照和回执里的输入算出来的，核心自带的存储据此省掉伤势、活动两类的重算。
+        if (transaction instanceof ComputedStaging computed) {
+            computed.stageComputed(after, receipt);
+        } else {
+            transaction.stage(after, receipt);
+        }
         return Execution.committed(receipt, body, after);
     }
 

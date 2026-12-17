@@ -402,7 +402,16 @@ public final class InMemoryBodyStore implements BodyTransactionStore, BodySnapsh
     // 回执索引只由 Store 持有，按提交顺序排列；构造完成后所有读写都必须在 Store 的监视器内。
     private record StoredBody(BodySnapshot snapshot, Map<ReceiptKey, CommandReceipt> receipts) { }
 
-    private static final class MemoryTransaction implements Transaction {
+    /**
+     * 核心命令处理器暂存自己刚算出的结果时，伤势和活动两类不再重算一遍（写路径去重 D，12-18）。
+     * 打开系统属性 {@code meridian.dedup.verify} 时照旧重算并逐字段比对，单测默认打开。
+     */
+    static boolean verifyComputed() {
+        // 每次现读，单测可以在同一个 JVM 里开关对照。
+        return Boolean.getBoolean("meridian.dedup.verify");
+    }
+
+    private static final class MemoryTransaction implements Transaction, ComputedStaging {
         private final BodyId bodyId;
         private final StoredBody original;
         private final Thread owner = Thread.currentThread();
@@ -447,6 +456,16 @@ public final class InMemoryBodyStore implements BodyTransactionStore, BodySnapsh
 
         @Override
         public void stage(BodySnapshot next, CommandReceipt receipt) {
+            stage(next, receipt, true);
+        }
+
+        @Override
+        public void stageComputed(BodySnapshot next, CommandReceipt receipt) {
+            // 处理器用同一纯函数、同一原身体和回执里的同一组输入算出 next；再算一遍必然相等。
+            stage(next, receipt, verifyComputed());
+        }
+
+        private void stage(BodySnapshot next, CommandReceipt receipt, boolean replay) {
             // 即使宿主进程内误用，也不能创建不存在的身体或在一笔事务中多次写入。
             requireActive();
             if (original == null || staged != null) {
@@ -478,9 +497,11 @@ public final class InMemoryBodyStore implements BodyTransactionStore, BodySnapsh
             if (receipt.getCommand().hasExecuteActivity()) {
                 // 按固定计划重新计算，身体、进度和排放只允许一起发布。
                 var plan = receipt.getCommand().getExecuteActivity();
-                var expected = BodyActivityExecution.apply(original.snapshot(), plan, receipt.getCallerId());
-                if (!next.equals(expected)) {
-                    throw MeridianErrors.inconsistent(MeridianErrors.INVALID_ACTIVITY);
+                if (replay) {
+                    var expected = BodyActivityExecution.apply(original.snapshot(), plan, receipt.getCallerId());
+                    if (!next.equals(expected)) {
+                        throw MeridianErrors.inconsistent(MeridianErrors.INVALID_ACTIVITY);
+                    }
                 }
                 nextEnvironment = QiAccounting.credit(nextEnvironment, BodyProtobuf.fromInventory(plan.getReleasedQi()));
             }
@@ -498,7 +519,10 @@ public final class InMemoryBodyStore implements BodyTransactionStore, BodySnapsh
                 // 使用已固定的附属处理结果复算，不再次调用可能已卸载或升级的伤害实现。
                 var fact = receipt.getHealth();
                 BodyHealthExecution.Result expected;
-                if (receipt.getCommand().hasReviveBody()) {
+                if (!replay && !receipt.getCommand().hasReviveBody()) {
+                    // 处理器已按同一 damage_resolution 算过；释放量取回执里的事实，与重算的必然相同。
+                    expected = null;
+                } else if (receipt.getCommand().hasReviveBody()) {
                     var target = BodyProtobuf.fromTime(fact.getRevival().getRevivedAt());
                     expected = BodyRevivalExecution.calculate(original.snapshot(), receipt.getCommand(), target);
                 } else {
@@ -509,10 +533,10 @@ public final class InMemoryBodyStore implements BodyTransactionStore, BodySnapsh
                     expected = BodyHealthExecution.calculate(original.snapshot(), receipt.getCommand(),
                             resolution);
                 }
-                if (!next.equals(expected.body()) || !fact.equals(expected.fact())) {
+                if (expected != null && (!next.equals(expected.body()) || !fact.equals(expected.fact()))) {
                     throw MeridianErrors.inconsistent(MeridianErrors.Health.STAGE);
                 }
-                QiInventory released = BodyProtobuf.fromInventory(expected.fact().getReleasedQi());
+                QiInventory released = BodyProtobuf.fromInventory(fact.getReleasedQi());
                 nextEnvironment = QiAccounting.credit(nextEnvironment, released);
             }
             if (receipt.hasOrganIntake()) {

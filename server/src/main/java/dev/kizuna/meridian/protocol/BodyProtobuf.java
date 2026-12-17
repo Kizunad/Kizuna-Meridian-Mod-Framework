@@ -65,6 +65,16 @@ public final class BodyProtobuf {
         return message;
     }
 
+    /**
+     * 这份消息是不是刚由 {@link #toMessage} 从一具已构造好的身体转出来的同一个对象。
+     * 是的话它已过 {@link ProtoWire#validate}，再按核心规则构造一遍必然得回原身体，可以省掉（写路径去重 D，12-18）。
+     * 系统属性 {@code meridian.dedup.verify} 打开时一律答否，照旧构造；单测默认打开。
+     */
+    static boolean encodedHere(BodyMessages.BodySnapshot message) {
+        Encoded last = lastEncoded;
+        return last != null && last.message() == message && !Boolean.getBoolean("meridian.dedup.verify");
+    }
+
     private static BodyMessages.BodySnapshot encode(BodySnapshot value) {
         // 仅映射唯一明细账本，不序列化可重新派生的真元总量、HP 比例和剩余寿命。
         var builder = BodyMessages.BodySnapshot.newBuilder()

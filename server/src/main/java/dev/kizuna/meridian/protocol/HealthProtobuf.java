@@ -164,9 +164,24 @@ public final class HealthProtobuf {
     private static void validateContext(DamageContext context) {
         // 完整快照与伤害输入都须可用，不能把半份身体交给 Addon 决策。
         ProtoWire.validate(context);
-        // 外层上下文刚整份校验过，身体只需核心构造。
-        BodyProtobuf.fromCheckedMessage(context.getBody());
+        // 外层上下文刚整份校验过，身体只需核心构造；核心自己刚从身体转出的那份连这步也不用（去重 D）。
+        if (!BodyProtobuf.encodedHere(context.getBody())) {
+            BodyProtobuf.fromCheckedMessage(context.getBody());
+        }
         validateDamage(context.getDamage());
+    }
+
+    /**
+     * 核心交给伤害策略对象入口前的校验。身体是核心刚从账本转出的那一份时只校验本击伤害（身体已在提交路径整份验过）；
+     * 否则（含 meridian.dedup.verify 打开时）照字节入口整条校验。
+     */
+    public static void validateCoreContext(DamageContext context) {
+        if (BodyProtobuf.encodedHere(context.getBody())) {
+            ProtoWire.validate(context.getDamage());
+            validateDamage(context.getDamage());
+            return;
+        }
+        validateContext(context);
     }
 
     public static byte[] encodeResolution(DamageResolution resolution) {

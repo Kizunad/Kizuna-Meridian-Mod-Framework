@@ -16,8 +16,13 @@ import java.util.concurrent.ThreadLocalRandom;
 public final class DefaultBodyDamageHandler implements BodyDamageHandler {
     @Override
     public byte[] resolve(byte[] payload) {
+        // 字节入口：解码校验后走同一套对象计算，结果编码前再校验一遍。
+        return HealthProtobuf.encodeResolution(resolve(HealthProtobuf.decodeContext(payload)));
+    }
+
+    @Override
+    public DamageResolution resolve(DamageContext context) {
         // 使用已校验的权威快照选取一次命中；具体目标随损失方案保存到回执。
-        DamageContext context = HealthProtobuf.decodeContext(payload);
         HealthTarget hit = selectHit(context);
         double damageHp = context.getDamage().getDamageHp();
 
@@ -34,9 +39,8 @@ public final class DefaultBodyDamageHandler implements BodyDamageHandler {
             }
         }
 
-        var resolution = DamageResolution.newBuilder().setLethal(lethal)
+        return DamageResolution.newBuilder().setLethal(lethal)
                 .addLosses(HpLoss.newBuilder().setTarget(hit).setHp(damageHp)).build();
-        return HealthProtobuf.encodeResolution(resolution);
     }
 
     public static HealthTarget selectHit(DamageContext context) {

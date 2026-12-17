@@ -11,6 +11,8 @@ dependencies {
 test {
     // 现有整体回归随权威计算迁入服务端，保留相同的 JUnit 执行方式。
     useJUnit()
+    // 写路径去重 D（12-18）：单测里省掉的重算和校验照旧做，结果不一致即失败；对照测试自己切换。
+    systemProperty 'meridian.dedup.verify', 'true'
 }
 
 // 基准复用整体测试的非人体构型和策略，但不接入 check 或默认 test。
