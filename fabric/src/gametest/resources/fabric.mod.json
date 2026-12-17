@@ -7,11 +7,13 @@
   "entrypoints": {
     "main": [
       "dev.kizuna.meridian.fabric.AlphaProbeAddon",
-      "dev.kizuna.meridian.fabric.BetaProbeAddon"
+      "dev.kizuna.meridian.fabric.BetaProbeAddon",
+      "dev.kizuna.meridian.fabric.LootProbeAddon"
     ],
     "fabric-gametest": [
       "dev.kizuna.meridian.fabric.MeridianCommandsGameTest",
-      "dev.kizuna.meridian.fabric.ConfigLogGameTest"
+      "dev.kizuna.meridian.fabric.ConfigLogGameTest",
+      "dev.kizuna.meridian.fabric.VanillaLootTablesGameTest"
     ]
   },
   "depends": {

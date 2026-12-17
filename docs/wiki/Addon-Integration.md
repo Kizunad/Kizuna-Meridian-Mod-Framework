@@ -75,6 +75,12 @@ var commands = new BodyCommandHandler<>(access, security, timeSource, store, aud
 
 `OrganRecipeCatalog`、`ActionCatalog` 和 `MeridianOpeningCatalog` 作为底层目录保留，直接构造只检查定义本身。需要包归属、依赖和缺包诊断的宿主必须从 `AddonRegistry` 安装内容。动作使用的组织/器官是身体局部 ID，启动时与实际身体核对；这些 ID 不隐含所属内容包，依赖特定生物构型的功法作者须显式声明生物包依赖。
 
+## 往原版战利品表加物品
+
+附属往原版箱子表里加卷轴等物品时，在 `LootTableEvents.MODIFY` 回调里用 `dev.kizuna.meridian.fabric.loot.VanillaLootTables.isVanilla(id, source)` 判断这张表算不算原版：原版自带的和原版实验包（如 `trade_rebalance`）改过的算，被数据包覆盖或被 `LootTableEvents.REPLACE` 换掉的不算，后者不追加内容。模组在自己资源里放同名表覆盖原版时 Fabric 报 `MOD`，`isBuiltin()` 为真，也算原版。
+
+Fabric API 0.161.0+26.2 的 `LootTableSource` 把原版实验包覆盖的表报成 `DATA_PACK`，只看 `isBuiltin()` 会漏掉这些表。`meridian_framework` 用一个 mixin 在扫描战利品表目录时记下胜出资源的包来源来补判，附属不要各自再写同样的 mixin。判定只能在 `MODIFY` 回调里当场取。上游能区分实验包后，这里改成只看 `isBuiltin()` 并删掉 mixin，调用方不用改。
+
 ## 缺包与存档
 
 宿主可保存 `ContentReferences { protocol_version = 1, references }`，通过 `AddonProtobuf.encodeReferences/decodeReferences` 交换。`registry.inspectReferences` 返回 `ContentAvailabilityReport`，保留每个输入的顺序、种类、ID 和修订：
