@@ -23,6 +23,11 @@ public final class HealthHostProtobuf {
         return request;
     }
 
+    /** 宿主对象入口 {@link dev.kizuna.meridian.server.BodyHealthHost#handle} 收到请求对象时做的校验，和字节入口解码后的校验相同。 */
+    public static void checkRequest(HealthHostRequest request) {
+        validateRequest(request);
+    }
+
     private static void validateRequest(HealthHostRequest request) {
         // 外层请求负责宿主路由，内层请求保留身体版本与核心幂等身份。
         ProtoWire.validate(request);

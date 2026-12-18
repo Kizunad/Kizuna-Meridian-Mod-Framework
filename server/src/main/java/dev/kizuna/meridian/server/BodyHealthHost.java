@@ -52,6 +52,16 @@ public interface BodyHealthHost {
         return Optional.of(response.getBody());
     }
 
+    /**
+     * 进程内写入口（效果、做功、查询都走这一个），收发对象、不过字节；语义同 {@link #exchange}：
+     * 未绑定回 unbound，宿主拒绝回 failure，成功回宿主刚提交的身体。
+     * 覆写的宿主对请求做 {@link HealthHostProtobuf#checkRequest} 校验；回来的身体是宿主账本转出的不可变消息，调用方不再整份校验。
+     * 默认实现照旧编字节走 {@link #exchange}，回包整份校验，只实现字节入口的旧宿主、测试宿主不用改。
+     */
+    default HealthHostResponse handle(HealthHostRequest request) {
+        return HealthHostProtobuf.decodeResponse(exchange(HealthHostProtobuf.encodeRequest(request)));
+    }
+
     /** 宿主认领了这个身份但拒绝本次读取（不在主线程、身体暂停、读档失败等），带公开失败码。 */
     final class Rejected extends RuntimeException {
         private final FailureCode code;
