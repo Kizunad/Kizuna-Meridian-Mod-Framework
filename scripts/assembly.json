@@ -531,6 +531,17 @@
       ]
     },
     {
+      "id": "passersby",
+      "directory": "Kizuna-Meridian-Passersby-Addon",
+      "project": "kizuna-meridian-passersby-addon",
+      "kz": {"branch": "main",
+        "gametest": [{"task": ":runGametest", "runDirectory": "build/{name}", "arguments": ["-PgametestRunDir=build/{name}"]}],
+        "client": {"passers": {"task": ":runClientGametest", "runDirectory": "build/{name}", "arguments": ["-PclienttestRunDir=build/{name}"], "ok": {"report": "build/passersby-client-results.txt"}}}},
+      "modules": [
+        {"path": "", "candidate": "mod", "runtime": "mod", "coordinate": "dev.kizuna.meridian.passersby:kizuna-meridian-passersby-addon"}
+      ]
+    },
+    {
       "id": "combat-ui",
       "directory": "Kizuna-Meridian-Combat-UI-Addon",
       "project": "kizuna-meridian-combat-ui-addon",
