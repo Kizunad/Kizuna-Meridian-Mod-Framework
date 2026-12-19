@@ -542,6 +542,17 @@
       ]
     },
     {
+      "id": "technique-lots",
+      "directory": "Kizuna-Meridian-Technique-Lots-Addon",
+      "project": "kizuna-meridian-technique-lots-addon",
+      "kz": {"branch": "main",
+        "gametest": [{"task": ":runGametest", "runDirectory": "build/{name}", "arguments": ["-PgametestRunDir=build/{name}"]}],
+        "client": {"lots": {"task": ":runClientGametest", "runDirectory": "build/{name}", "originSelection": true, "arguments": ["-PclienttestRunDir=build/{name}"], "ok": {"report": "build/lots-client-results.txt"}}}},
+      "modules": [
+        {"path": "", "candidate": "mod", "runtime": "mod", "coordinate": "dev.kizuna.meridian.lots:kizuna-meridian-technique-lots-addon"}
+      ]
+    },
+    {
       "id": "combat-ui",
       "directory": "Kizuna-Meridian-Combat-UI-Addon",
       "project": "kizuna-meridian-combat-ui-addon",
