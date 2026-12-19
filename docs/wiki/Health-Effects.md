@@ -135,4 +135,6 @@ Addon 判死后，框架清空动作与开脉任务，将内腔、外壁、在�
 
 剩余剂量大于零时，由原健康宿主提交身体；完全吸收则不生成零伤害事务。成功后调用 `committed(byte[])`，以 `DamageIntegrationCommit` 提供原上下文、方案、提交后身体和固定保命事实，集成方才扣除本次局部效果余额。通知不是崩溃恢复事务，不承诺外部副作用恰好一次。
 
+两个阶段各有一个收发对象的重载 `prepare(DamageIntegrationContext)` 与 `committed(DamageIntegrationCommit)`，供进程内的伤害接线使用；没有覆写时转到字节方法，旧实现不用改。字节入口每次整份校验；对象入口由调用方用 `DamageIntegrationProtobuf.checkContext / checkPlan / checkCommit` 核对身份、剂量、命中和保命约束，身体的整份结构校验只在宿主提交时做一遍。通知里的提交前后两份身体是引用，消息不可变。
+
 Fabric 发现与原版伤害事件归独立 Vanilla Damage Addon，原版治疗和局部黄心归 Vanilla Healing Addon，Human 提供自己的身体宿主；Framework 不引入 Minecraft 或人体特例。游戏实体与身体账本的跨系统持久化协调仍由宿主负责。

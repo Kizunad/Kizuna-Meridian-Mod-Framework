@@ -177,11 +177,16 @@ public final class HealthProtobuf {
      */
     public static void validateCoreContext(DamageContext context) {
         if (BodyProtobuf.encodedHere(context.getBody())) {
-            ProtoWire.validate(context.getDamage());
-            validateDamage(context.getDamage());
+            checkDamage(context.getDamage());
             return;
         }
         validateContext(context);
+    }
+
+    static void checkDamage(DamageBody damage) {
+        // 只校验本击伤害的格式和剂量，身体由别处负责。
+        ProtoWire.validate(damage);
+        validateDamage(damage);
     }
 
     public static byte[] encodeResolution(DamageResolution resolution) {

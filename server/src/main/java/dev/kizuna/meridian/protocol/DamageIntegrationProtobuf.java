@@ -32,6 +32,30 @@ public final class DamageIntegrationProtobuf {
         ProtoWire.require(context.getDamage().hasHit(), MeridianErrors.Health.HOST_EXCHANGE);
     }
 
+    /**
+     * 对象入口 {@link dev.kizuna.meridian.server.BodyDamageIntegration#prepare(DamageIntegrationContext)} 的调用方校验：
+     * 身份、本击伤害和已固定的命中；不重校整份身体，它由宿主转出、提交时再校一遍。
+     */
+    public static void checkContext(DamageIntegrationContext context) {
+        ProtoWire.require(context != null && !context.getSubjectId().isBlank() && context.hasBody()
+                && context.hasDamage() && context.getDamage().hasHit(), MeridianErrors.Health.HOST_EXCHANGE);
+        HealthProtobuf.checkDamage(context.getDamage());
+    }
+
+    /** 对象入口返回的方案；方案很小，校验和字节入口完全相同。 */
+    public static void checkPlan(DamageIntegrationPlan plan) {
+        validatePlan(plan);
+    }
+
+    /** 对象入口的提交通知：身体身份、剂量和保命约束与字节入口同一套；提交前后两份身体不再整份重校。 */
+    public static void checkCommit(DamageIntegrationCommit commit) {
+        ProtoWire.require(commit != null && commit.hasContext() && commit.hasPlan() && commit.hasBody(),
+                MeridianErrors.Health.HOST_EXCHANGE);
+        checkContext(commit.getContext());
+        validatePlan(commit.getPlan());
+        requireConsistent(commit);
+    }
+
     public static byte[] encodePlan(DamageIntegrationPlan plan) {
         // 不认领时返回显式 handled=false；省略保命是正常情况。
         validatePlan(plan);
@@ -67,12 +91,17 @@ public final class DamageIntegrationProtobuf {
     }
 
     private static void validateCommit(DamageIntegrationCommit commit) {
-        // 身体身份不变，伤害只能被削减，禁用保命的来源不能被计划绕过。
+        // 先校验格式，再核对方案、身体和上下文是否对得上。
         ProtoWire.validate(commit);
         validateContext(commit.getContext());
         validatePlan(commit.getPlan());
         // 外层提交刚整份校验过，身体只需核心构造。
         BodyProtobuf.fromCheckedMessage(commit.getBody());
+        requireConsistent(commit);
+    }
+
+    private static void requireConsistent(DamageIntegrationCommit commit) {
+        // 字节和对象两个入口共用：方案须认领、不增伤、不绕过禁用的保命，身体仍是同一具。
         var context = commit.getContext();
         var plan = commit.getPlan();
         ProtoWire.require(plan.getHandled() && plan.getRemainingDamageHp() <= context.getDamage().getDamageHp()
