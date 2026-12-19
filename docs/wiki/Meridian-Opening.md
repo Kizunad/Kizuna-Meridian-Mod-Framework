@@ -54,7 +54,18 @@ Java 执行器实现 `OpeningPolicyDecision evaluate(OpeningPolicyRequest reques
 
 `OpeningSession(context, bodyId, commands, bodies, access)` 提供 Java 连接入口：检查绑定身体及权限 → 检查原始请求重试 → 检查原始 revision → 按可信时钟结时 → 基于结时后版本执行意图。不能先替换客户端版本再检查。
 
-会话缓存最近 64 个原始意图和响应，同 ID 同意图返回原响应，不同意图返回 `REQUEST_ID_CONFLICT`，重试仍重新授权。缓存不持久化，重连或淘汰后的旧请求按版本拒绝。成功回执继续由 Store 保存。
+原始 revision 是客户端画面上的版本，不要求等于当前版本：真元流动和恢复几乎每 tick 都改版本，要求相等就点不成。会话记下开脉任务最近一次变化（开始、结束、换目标）后的版本：
+
+| 原始 revision | 结果 |
+|---|---|
+| 不早于任务最近一次变化，也不比当前新 | 接受，储量和条件按当前身体重新裁定 |
+| 早于任务最近一次变化 | `REVISION_CONFLICT` |
+| 比当前还新 | `REVISION_CONFLICT` |
+| 早于会话首次请求时的版本 | `REVISION_CONFLICT` |
+
+两次请求之间任务自己结束的，以发现时的版本为界。客户端收到冲突后用新快照重发一次即可。这条只放宽 `OpeningSession`，直接提交 `BodyCommand` 仍要求版本相等。
+
+会话缓存最近 64 个原始意图和响应，同 ID 同意图返回原响应，不同意图返回 `REQUEST_ID_CONFLICT`，重试仍重新授权。缓存不持久化，重连或淘汰后的旧请求按版本拒绝（淘汰时可接受的最早版本抬到那条请求之后）。成功回执继续由 Store 保存。
 
 ## 事件执行与守恒
 

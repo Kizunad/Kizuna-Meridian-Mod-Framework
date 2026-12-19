@@ -96,6 +96,168 @@ public class OpeningRuntimeTest {
     }
 
     @Test
+    public void sessionAcceptsOlderRevisionOnlyWhileOpeningTaskIsUnchanged() {
+        // 余量每刻都在改版本，玩家点下去时手里的版本总是旧的；任务没变过就照常执行，变过以后旧依据作废。
+        var store = new InMemoryBodyStore(List.of(body()), List.of());
+        var now = new AtomicLong(500);
+        var commands = handler(store, now);
+        var session = new OpeningSession<>("owner", new BodyId("creature-1"), commands, store,
+                (caller, id) -> true);
+        long first = advance(commands, store, "flow-1");
+        assertEquals(FailureCode.REVISION_CONFLICT,
+                session.handle(opening("first", first - 1)).getFailure().getCode());
+
+        now.set(600);
+        long flowed = advance(commands, store, "flow-2");
+        assertTrue(flowed > first);
+        assertEquals(FailureCode.REVISION_CONFLICT,
+                session.handle(opening("future", flowed + 1)).getFailure().getCode());
+        var started = session.handle(opening("retry", first));
+        assertTrue(started.toString(), started.hasCommandCommitted());
+
+        // 看到开始以前画面的暂停不算数；看到开始以后的，哪怕又流了几刻也能停。
+        var pause = opening("stale-pause", flowed).toBuilder()
+                .setPause(OpeningMessages.PauseMeridianOpening.newBuilder().setMeridianId("channel"))
+                .build();
+        assertEquals(FailureCode.REVISION_CONFLICT, session.handle(pause).getFailure().getCode());
+        long seen = current(store).revision();
+        now.set(700);
+        assertTrue(advance(commands, store, "flow-3") > seen);
+        var paused = session.handle(pause.toBuilder()
+                .setRequestId("pause")
+                .setExpectedRevision(seen)
+                .build());
+        assertTrue(paused.toString(), paused.hasCommandCommitted());
+        assertEquals(OpeningTask.Status.PAUSED, current(store).openingTask().status());
+        assertEquals(FailureCode.REVISION_CONFLICT,
+                session.handle(opening("old-start", seen)).getFailure().getCode());
+    }
+
+    @Test
+    public void oneClickStartsAndPausesWhileRevisionMovesEveryTick() {
+        // 玩家的真实情形：每刻都改版本，画面 5 刻才更新一次；点一下就得开始，再点一下就得停。
+        var store = new InMemoryBodyStore(List.of(body()), List.of());
+        var now = new AtomicLong();
+        var commands = handler(store, now);
+        var session = new OpeningSession<>("owner", new BodyId("creature-1"), commands, store,
+                (caller, id) -> true);
+        long shown = current(store).revision();
+        shown = showNextView(commands, store, now, shown);
+
+        // 会话的首次请求可能拒一次，客户端收到新画面后自动重发；重发时版本又变了几次，也必须成功。
+        var first = session.handle(opening("click", lag(commands, store, now, shown)));
+        if (first.hasFailure()) {
+            assertEquals(FailureCode.REVISION_CONFLICT, first.getFailure().getCode());
+            shown = showNextView(commands, store, now, shown);
+            first = session.handle(opening("click-resent", lag(commands, store, now, shown)));
+        }
+        assertTrue(first.toString(), first.hasCommandCommitted());
+        assertTrue(current(store).openingTask().active());
+
+        shown = showNextView(commands, store, now, shown);
+        var paused = session.handle(pausing("pause", lag(commands, store, now, shown)));
+        assertTrue(paused.toString(), paused.hasCommandCommitted());
+        shown = showNextView(commands, store, now, shown);
+        var resumed = session.handle(opening("resume", lag(commands, store, now, shown)));
+        assertTrue(resumed.toString(), resumed.hasCommandCommitted());
+    }
+
+    @Test
+    public void sessionRejectsOldRequestsAfterTaskStartsEndsOrChangesTarget() {
+        // 三种任务变化各验一遍：变化以前看到的画面，开始和暂停都不算数，身体也不能被改动。
+        var store = new InMemoryBodyStore(List.of(body()), List.of());
+        var now = new AtomicLong(500);
+        var supply = rule().toBuilder().setId("sample:open-supply").setTargetMeridianId("supply").build();
+        var commands = handler(store, now, List.of(rule(), supply));
+        var session = new OpeningSession<>("owner", new BodyId("creature-1"), commands, store,
+                (caller, id) -> true);
+
+        long beforeStart = current(store).revision();
+        assertTrue(session.handle(opening("start", beforeStart)).hasCommandCommitted());
+        assertStale(session, store, "started", beforeStart);
+
+        // 任务在两次请求之间自己做完，会话没有经手，旧画面仍要作废。
+        long running = current(store).revision();
+        now.set(10_000);
+        advance(commands, store, "finish");
+        assertEquals(OpeningTask.Status.COMPLETED, current(store).openingTask().status());
+        assertStale(session, store, "ended", running);
+
+        long beforeSwitch = current(store).revision();
+        now.set(10_100);
+        var switched = session.handle(opening("switch", beforeSwitch).toBuilder()
+                .setStart(OpeningMessages.StartMeridianOpening.newBuilder()
+                        .setRuleId(supply.getId())
+                        .setRuleVersion(1))
+                .build());
+        assertTrue(switched.toString(), switched.hasCommandCommitted());
+        assertEquals("supply", current(store).openingTask().rule().targetMeridianId().value());
+        assertStale(session, store, "switched", beforeSwitch);
+    }
+
+    private static void assertStale(OpeningSession<String> session, InMemoryBodyStore store, String name,
+                                    long revision) {
+        // 旧画面上的开始与暂停都按版本拒绝，且不留下任何改动。
+        BodySnapshot before = current(store);
+        assertTrue(revision < before.revision());
+        assertEquals(name, FailureCode.REVISION_CONFLICT,
+                session.handle(opening(name + "-old-start", revision)).getFailure().getCode());
+        assertEquals(name, FailureCode.REVISION_CONFLICT,
+                session.handle(pausing(name + "-old-pause", revision)).getFailure().getCode());
+        assertEquals(before, current(store));
+    }
+
+    private static long showNextView(BodyCommandHandler<String> commands, InMemoryBodyStore store, AtomicLong now,
+                                     long shown) {
+        // 走完一个推送间隔，返回客户端新画面上的版本。
+        for (int tick = 0; tick < 5; tick++) {
+            now.addAndGet(50);
+            advance(commands, store, "tick-" + now.get());
+        }
+        long revision = current(store).revision();
+        assertTrue(revision >= shown + 5);
+        return revision;
+    }
+
+    private static long lag(BodyCommandHandler<String> commands, InMemoryBodyStore store, AtomicLong now,
+                            long shown) {
+        // 请求在路上又过两刻，到达时画面版本必然已经落后。
+        for (int tick = 0; tick < 2; tick++) {
+            now.addAndGet(50);
+            advance(commands, store, "tick-" + now.get());
+        }
+        assertTrue(current(store).revision() > shown);
+        return shown;
+    }
+
+    private static OpeningMessages.MeridianOpeningRequest pausing(String requestId, long revision) {
+        // 暂停与开始共用同一套版本规则。
+        return opening(requestId, revision).toBuilder()
+                .setPause(OpeningMessages.PauseMeridianOpening.newBuilder().setMeridianId("channel"))
+                .build();
+    }
+
+    private static OpeningMessages.MeridianOpeningRequest opening(String requestId, long revision) {
+        // 和界面一样只带规则身份与画面上的身体版本。
+        return OpeningMessages.MeridianOpeningRequest.newBuilder()
+                .setProtocolVersion(1)
+                .setRequestId(requestId)
+                .setBodyId("creature-1")
+                .setExpectedRevision(revision)
+                .setStart(OpeningMessages.StartMeridianOpening.newBuilder()
+                        .setRuleId("sample:open")
+                        .setRuleVersion(1))
+                .build();
+    }
+
+    private static long advance(BodyCommandHandler<String> commands, InMemoryBodyStore store, String requestId) {
+        // 只推时间、不碰开脉任务，制造一次玩家看不见的版本变化。
+        commands.handle("owner", request(store, requestId, BodyCommand.newBuilder()
+                .setAdvanceTime(AdvanceTime.getDefaultInstance())));
+        return current(store).revision();
+    }
+
+    @Test
     public void missingOrInvalidPolicyCannotStartAndMissingSavedPolicyPausesSafely() {
         // 缺策略与非法计划都不能建立任务；非人体 provider 只存在于测试 classpath。
         var missing = rule().toBuilder().setPolicyId("removed:opening").build();
@@ -425,12 +587,18 @@ public class OpeningRuntimeTest {
     }
 
     private static BodyCommandHandler<String> handler(InMemoryBodyStore store, AtomicLong now) {
+        // 多数用例只需要一条开脉规则。
+        return handler(store, now, List.of(rule()));
+    }
+
+    private static BodyCommandHandler<String> handler(InMemoryBodyStore store, AtomicLong now,
+                                                      List<BodyMessages.MeridianOpeningRule> rules) {
         // 真实命令入口、不可变内容目录和事务复算共用这一组测试宿主依赖。
         return new BodyCommandHandler<>((caller, command) -> Optional.of(caller), (caller, command, body) -> true,
                 (caller, body) -> TimeAdvancePlan.newBuilder().setTarget(BodyProtobuf.toTime(plan(now.get()).target()))
                         .setBiologicalSecondsPerSimulationSecond(0).setMode(TimeAdvanceMode.ACTIVE).build(), store,
                 (caller, receipt, before, after) -> { /* 原子结果由测试读取。 */ }, new OrganRecipeCatalog(List.of()),
-                (caller, body, plan) -> Optional.empty(), new ActionCatalog(List.of(action())), new MeridianOpeningCatalog(List.of(rule())));
+                (caller, body, plan) -> Optional.empty(), new ActionCatalog(List.of(action())), new MeridianOpeningCatalog(rules));
     }
 
     private static BodySnapshot current(InMemoryBodyStore store) {
