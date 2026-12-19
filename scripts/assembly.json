@@ -94,7 +94,7 @@
       "id": "bs3d-vanilla",
       "directory": "bs3d-Vanilla-Addon",
       "project": "bs3d-vanilla-addon",
-      "kz": {"branch": "main", "client": {"simple": {"task": ":client:runSmoke", "arguments": ["-PsmokeMode=integrated", "-PsmokeProbe=simple", "-PsmokeRun={name}"], "runDirectory": "build/smoke/{name}/client", "ok": {"log": "SIMPLE_PROBE_OK"}}, "simple-dedicated": {"task": ":client:runSmoke", "arguments": [":server:runSmoke", "--parallel", "--max-workers=2", "-PsmokeBoth", "-PsmokeMode=dedicated", "-PsmokeProbe=simple", "-PsmokeRun={name}"], "runDirectory": "build/smoke/{name}/client", "ok": {"log": "SIMPLE_PROBE_OK \\d+ steps dedicated"}}}},
+      "kz": {"branch": "main", "gametest": [{"task": ":server:runGametest", "runDirectory": "build/gametest/{name}", "arguments": ["-PgametestRun={name}"]}], "client": {"simple": {"task": ":client:runSmoke", "arguments": ["-PsmokeMode=integrated", "-PsmokeProbe=simple", "-PsmokeRun={name}"], "runDirectory": "build/smoke/{name}/client", "ok": {"log": "SIMPLE_PROBE_OK"}}, "simple-dedicated": {"task": ":client:runSmoke", "arguments": [":server:runSmoke", "--parallel", "--max-workers=2", "-PsmokeBoth", "-PsmokeMode=dedicated", "-PsmokeProbe=simple", "-PsmokeRun={name}"], "runDirectory": "build/smoke/{name}/client", "ok": {"log": "SIMPLE_PROBE_OK \\d+ steps dedicated"}}}},
       "modules": [
         {"path": "server", "candidate": "server-mod", "runtime": "mod"},
         {"path": "client", "candidate": "mod", "runtime": "mod"}
