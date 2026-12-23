@@ -58,7 +58,7 @@
 
 没有自动“创建满血满元角色”的工厂方法。初始化方必须显式提供所有状态；缺一条状态就拒绝创建快照，不默认补全。所有列表进行防御性复制，返回值不可修改。
 
-局部部位、组织、器官、经脉、连接 ID 分别在所属身体的同类模块内唯一；端口 ID 在整具身体内唯一。多个身体可以使用相同局部 ID，对外定位需要同时提供 `BodyId`。内容 ID 的语法校验不等于注册成功；`AddonRegistry` 已检查命名空间归属、依赖和类型引用，输出不可变模板及配方目录。已有身体独立于出生模板恢复；可信宿主可通过 `FillModuleTags` 给实际模块追加缺少的标签，具体入口及权限见[宿主接入](Host-Integration.md)。此命令不能替换其他实际构型参数。
+局部部位、组织、器官、经脉、连接 ID 分别在所属身体的同类模块内唯一；端口 ID 在整具身体内唯一。多个身体可以使用相同局部 ID，对外定位需要同时提供 `BodyId`。内容 ID 的语法校验不等于注册成功；`AddonRegistry` 已检查命名空间归属、依赖和类型引用，输出不可变模板及配方目录。已有身体独立于出生模板恢复；可信宿主可通过 `FillModuleTags` 给实际模块追加缺少的标签，具体入口及权限见[宿主接入](Host-Integration.md)。此命令不能替换其他实际构型参数。训练参数另由 `SetTissueTraining` 整块替换，同样只给可信宿主。
 
 ## 身体模块
 
@@ -66,7 +66,7 @@
 |---|---|
 | `Anatomy.PartDefinition` / `AnatomyState.Part` | 部位名称、最大 HP / 当前 HP |
 | `Anatomy.TissueDefinition` / `AnatomyState.Tissue` | 类型、归属部位、最大 HP、疲劳容量、端口、基础力量 N/爆发功率 W/耐力 J、疲劳恢复半衰期、可选训练参数 / 当前 HP、疲劳、耐力成长与待巩固负荷 |
-| `Anatomy.TissueTraining` | 最大成长、待巩固负荷半衰期和完整成长所需做功；只由组织定义声明 |
+| `Anatomy.TissueTraining` | 耐力最大成长、待巩固负荷半衰期、完整成长所需做功；可缺省的爆发最大成长、力竭阈值比例与倍率、年少年龄上限与倍率（见[组织训练成长](Tissue-Training.md)）；只由组织定义声明 |
 | `Anatomy.OrganDefinition` / `AnatomyState.Organ` | 类型、归属部位、最大 HP、端口、液态参照体积容量、共享吞吐、可选摄入/耐力能力 / 当前 HP、缓存、可选加工任务、疲劳 J |
 | `Anatomy.OrganEndurance` | 基础耐力 J、最大功率 W、恢复半衰期秒；器官独立预算，不复用组织疲劳 |
 | `Anatomy.OrganIntakeCapability` | 正数 `maxQiPerSecond`，元/模拟秒；独立于端口吞吐，保存在实际构型中 |

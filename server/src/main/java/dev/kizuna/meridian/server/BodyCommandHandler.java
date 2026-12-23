@@ -57,7 +57,7 @@ public final class BodyCommandHandler<C> {
     private final java.util.function.Predicate<C> debugAccess;
     private final BodyDamageHandler damageHandler;
 
-    private enum Entry { NORMAL, CAPTURE, HEALTH, PROGRESS, ACTIVITY, MODULE_TAGS, TRAINING }
+    private enum Entry { NORMAL, CAPTURE, HEALTH, PROGRESS, ACTIVITY, MODULE_TAGS, TISSUE_TRAINING, TRAINING }
 
     public BodyCommandHandler(BodyCommandAccess<C> access, BodySecurityPolicy<C> security,
                               BodyTimeSource<C> timeSource, BodyTransactionStore store, BodyAuditSink<C> audit) {
@@ -189,6 +189,32 @@ public final class BodyCommandHandler<C> {
         return handleObject(trustedContext, request, Entry.MODULE_TAGS);
     }
 
+    public byte[] handleTissueTraining(C trustedContext, byte[] payload) {
+        // 可信宿主核对内容当前训练定义后整块替换；身份、私有策略和回执仍走普通命令事务。
+        return handleBytes(trustedContext, payload, Entry.TISSUE_TRAINING);
+    }
+
+    /** handleTissueTraining 的对象版：不编解码，校验与分入口检查和字节版相同。 */
+    public MeridianMessages.ResponseEnvelope handleTissueTraining(C trustedContext,
+                                                                  MeridianMessages.RequestEnvelope request) {
+        return handleObject(trustedContext, request, Entry.TISSUE_TRAINING);
+    }
+
+    public byte[] handleExertion(C trustedContext, byte[] payload) {
+        // 可信宿主确认是真实动作的多组织做功；带训练标记的同时记训练负荷，普通网络入口不能借此累积成长。
+        var request = MeridianProtocol.decodeRequest(payload);
+        return MeridianProtocol.encodeResponse(exertion(trustedContext, request));
+    }
+
+    /** handleExertion 的对象版：不编解码，校验与分入口检查和字节版相同。 */
+    public MeridianMessages.ResponseEnvelope handleExertion(C trustedContext,
+                                                            MeridianMessages.RequestEnvelope request) {
+        MeridianProtocol.validateRequest(request);
+        var response = exertion(trustedContext, request);
+        MeridianProtocol.validateResponse(response);
+        return response;
+    }
+
     public byte[] handleTrainingGrowth(C trustedContext, byte[] payload) {
         // 可信宿主确认「这个身体此前练过」的事实后抬高训练成长；身份、私有策略和回执仍走普通命令事务。
         return handleBytes(trustedContext, payload, Entry.TRAINING);
@@ -270,9 +296,30 @@ public final class BodyCommandHandler<C> {
             case SET_ADDON_PROGRESS -> Entry.PROGRESS;
             case EXECUTE_ACTIVITY -> Entry.ACTIVITY;
             case FILL_MODULE_TAGS -> Entry.MODULE_TAGS;
+            case SET_TISSUE_TRAINING -> Entry.TISSUE_TRAINING;
             case RAISE_TRAINING_GROWTH -> Entry.TRAINING;
+            case EXERT_TISSUES -> exertionEntry(command.getExertTissues());
             default -> Entry.NORMAL;
         };
+    }
+
+    private MeridianMessages.ResponseEnvelope exertion(C trustedContext, MeridianMessages.RequestEnvelope request) {
+        // 做功入口只收 exert_tissues，按训练标记分入口；调用方已校验请求。
+        if (!request.hasBodyCommand()) {
+            throw MeridianErrors.invalid(Host.COMMAND_ONLY);
+        }
+        if (!request.getBodyCommand().hasExertTissues()) {
+            return failure(request.getRequestId(), MeridianMessages.FailureCode.ACCESS_DENIED);
+        }
+        return handle(trustedContext, request, exertionEntry(request.getBodyCommand().getExertTissues()));
+    }
+
+    private static Entry exertionEntry(MeridianMessages.ExertTissues exertion) {
+        // 训练做功只走可信训练入口，普通做功仍走普通命令入口。
+        if (exertion.getTraining()) {
+            return Entry.TRAINING;
+        }
+        return Entry.NORMAL;
     }
 
     private Execution execute(C trustedContext, String caller, String requestId,
@@ -356,6 +403,7 @@ public final class BodyCommandHandler<C> {
                     yield result.body();
                 }
                 case FILL_MODULE_TAGS -> ModuleTagExecution.apply(body, command.getFillModuleTags());
+                case SET_TISSUE_TRAINING -> TissueTrainingExecution.apply(body, command.getSetTissueTraining());
                 case RAISE_TRAINING_GROWTH -> TrainingGrowthExecution.apply(body, command.getRaiseTrainingGrowth());
                 case EXECUTE_ACTIVITY -> BodyActivityExecution.apply(body, command.getExecuteActivity(), caller);
                 case SET_ADDON_PROGRESS -> dev.kizuna.meridian.core.AddonProgress.replace(body,
@@ -391,9 +439,7 @@ public final class BodyCommandHandler<C> {
                 }
                 case EXERT_TISSUES -> {
                     // 呼吸肌和控制组织等共同负载使用同一候选身体与一次事务。
-                    var loads = command.getExertTissues().getLoadsList().stream()
-                            .map(CapabilityProtobuf::fromExertion).toList();
-                    yield TissueCapabilities.exertAll(body, loads);
+                    yield TissueExertionExecution.apply(body, command.getExertTissues());
                 }
                 case INTAKE_QI -> {
                     // 时间和整个区间的来源均来自可信宿主；账户必须在同一事务内读取和锁定。
@@ -488,6 +534,9 @@ public final class BodyCommandHandler<C> {
             };
         } catch (MeridianErrors.TrainingGrowthRejected rejected) {
             // 组织缺失、没有训练定义或越过上限时整批拒绝，原身体与回执保持原样。
+            return Execution.conflict(rejected.code());
+        } catch (MeridianErrors.TissueTrainingRejected rejected) {
+            // 组织缺失时整批拒绝，原构型与回执保持原样。
             return Execution.conflict(rejected.code());
         } catch (MeridianErrors.ModuleTagsRejected rejected) {
             // 模块缺失或标签不一致时整批拒绝，原构型与回执保持原样。

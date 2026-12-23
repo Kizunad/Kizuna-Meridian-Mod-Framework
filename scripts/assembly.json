@@ -442,6 +442,43 @@
       ]
     },
     {
+      "id": "food",
+      "directory": "Kizuna-Meridian-Food-Addon",
+      "project": "kizuna-meridian-food-addon",
+      "kz": {
+        "branch": "main",
+        "gametest": [
+          {
+            "task": ":runGametest",
+            "runDirectory": "build/{name}",
+            "arguments": [
+              "-PgametestRunDir=build/{name}"
+            ]
+          }
+        ],
+        "client": {
+          "food": {
+            "task": ":runClientGametest",
+            "runDirectory": "build/{name}",
+            "arguments": [
+              "-PclienttestRunDir=build/{name}"
+            ],
+            "ok": {
+              "report": "build/food-client-results.txt"
+            }
+          }
+        }
+      },
+      "modules": [
+        {
+          "path": "",
+          "candidate": "mod",
+          "runtime": "mod",
+          "coordinate": "dev.kizuna.meridian.food:kizuna-meridian-food-addon"
+        }
+      ]
+    },
+    {
       "id": "humanoid-dummy",
       "directory": "Kizuna-Meridian-Humanoid-Dummy-Addon",
       "project": "kizuna-meridian-humanoid-dummy-addon",

@@ -115,6 +115,20 @@ Human 实现玩家一侧，其他生物宿主按同一协议实现。能力字�
 - 没有这个组织返回 `MODULE_NOT_FOUND`。任一项被拒绝，整批不提交。
 - 命令只改这些组织的训练成长，成功 revision +1；不动待巩固负荷、疲劳、伤势和资源，也不读身体时钟。
 - 普通入口和别的可信入口提交这条命令一律 `ACCESS_DENIED`。
+可信内容宿主通过 `BodyCommandHandler.handleTissueTraining` 提交 `BodyCommand.set_tissue_training`（字段 33），
+把已有身体的组织训练参数换成内容当前的定义，用于读档迁移：老身体补上缺失的训练定义，配置改过的跟着变。
+
+- `SetTissueTraining.tissues` 每项写组织实际 ID 和完整的 `TissueTraining`；组织 ID 不能重复，1 到 4096 项。
+- 训练块必填，各参数按[组织训练成长](Tissue-Training.md)的范围校验；不合法在编码时拒绝。
+- 整块替换该组织的训练定义；新 `maximum_growth` 低于已巩固成长时成长截到新上限，待巩固负荷保留。
+- 没有这个组织返回 `MODULE_NOT_FOUND`，整批不提交。成功 revision +1，不读身体时钟。
+- 普通入口和别的可信入口提交这条命令一律 `ACCESS_DENIED`；事务暂存按同一规则复算。
+
+可信宿主把真实动作的多组织做功交给 `BodyCommandHandler.handleExertion`，只接 `BodyCommand.exert_tissues`
+（字段 16），别的命令返回 `ACCESS_DENIED`。`ExertTissues.training = true` 时，声明了训练参数的组织同时按
+[负荷加权](Tissue-Training.md)记待巩固负荷，其余组织照常只加疲劳；普通 `handle` 拒绝带训练标记的做功。
+健康宿主收到 `HealthHostRequest.exertion` 时也应转给这个入口。
+
 资源、伤势、动作、时间、其他构型参数和历史回执保留。普通 `handle` 拒绝此操作，专用入口仍执行
 身份授权、私有安全策略、`expected_revision`、成功回执重放和事务候选复算；不读取或推进身体时钟。
 宿主负责比对自身模板、在成功后标脏并将快照与回执一起保存。相同请求重放不会再增加版本。

@@ -107,6 +107,12 @@ message TissueTraining {
   double maximum_growth = 1; // 耐力成长上限，0.5 表示基础耐力最多增加一半。
   double consolidation_half_life_seconds = 2; // 待巩固负荷减半所需模拟秒数。
   double work_joules_per_growth = 3; // 完整成长 1.0 所需的巩固做功焦耳数。
+  // 以下均可缺省，缺省时保持只长耐力、做功按实际焦耳记账的旧行为。
+  optional double burst_maximum_growth = 4; // 爆发功率成长上限；与耐力共用同一成长值，按比例折算。缺省 0。
+  optional double exhaustion_fatigue_ratio = 5; // 力竭阈值：疲劳达到容量的这个比例后做功算力竭，0 到 1。缺省 1。
+  optional double exhaustion_load_multiplier = 6; // 力竭那部分做功记入待巩固负荷的倍率，正数。缺省 1。
+  optional double youth_age_limit_seconds = 7; // 生物年龄低于此值时按年少倍率记负荷。缺省 0，即无年少期。
+  optional double youth_load_multiplier = 8; // 年少期训练负荷倍率，正数。缺省 1。
 }
 
 message TissueCapacity {

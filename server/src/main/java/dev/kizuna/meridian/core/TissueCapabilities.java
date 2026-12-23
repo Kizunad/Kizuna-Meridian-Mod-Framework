@@ -164,12 +164,16 @@ public final class TissueCapabilities {
         Anatomy.TissueCapacity baseCapacity = tissueDefinition.capacity();
         double availableStrengthNewtons = scaledCapacity(baseCapacity.strengthNewtons(), capacityMultiplier,
                 modifiers.strength());
-        double availableBurstWatts = scaledCapacity(baseCapacity.burstWatts(), capacityMultiplier, modifiers.burst());
-        double trainingMultiplier = 1;
-        if (tissueDefinition.training() != null) {
-            trainingMultiplier += tissueState.trainingGrowth();
+        double enduranceTrainingMultiplier = 1;
+        double burstTrainingMultiplier = 1;
+        Anatomy.TissueTraining training = tissueDefinition.training();
+        if (training != null) {
+            enduranceTrainingMultiplier += tissueState.trainingGrowth();
+            burstTrainingMultiplier += training.burstGrowth(tissueState.trainingGrowth());
         }
-        double trainedEnduranceJoules = baseCapacity.enduranceJoules() * trainingMultiplier;
+        double trainedBurstWatts = baseCapacity.burstWatts() * burstTrainingMultiplier;
+        double availableBurstWatts = scaledCapacity(trainedBurstWatts, capacityMultiplier, modifiers.burst());
+        double trainedEnduranceJoules = baseCapacity.enduranceJoules() * enduranceTrainingMultiplier;
         double availableEnduranceJoules = scaledCapacity(trainedEnduranceJoules, capacityMultiplier,
                 modifiers.endurance());
 
@@ -279,7 +283,11 @@ public final class TissueCapabilities {
                 continue;
             }
 
-            updatedTissues.add(exertedTissue(tissueState, definition, available, workJoules, kind));
+            double trainingJoules = 0;
+            if (kind == LoadKind.TRAINING) {
+                trainingJoules = trainingJoules(body.vitality(), definition, tissueState, available, workJoules);
+            }
+            updatedTissues.add(exertedTissue(tissueState, definition, available, workJoules, trainingJoules));
         }
 
         return updatedTissues;
@@ -291,12 +299,12 @@ public final class TissueCapabilities {
         double workJoules = validateLoad(request, available);
         Anatomy.TissueDefinition definition = body.tissueDefinitions().get(request.tissueId());
         AnatomyState.Tissue state = body.tissues.get(body.tissuePosition(request.tissueId()));
-        return exertedTissue(state, definition, available, workJoules, LoadKind.NORMAL);
+        return exertedTissue(state, definition, available, workJoules, 0);
     }
 
     private static AnatomyState.Tissue exertedTissue(AnatomyState.Tissue state, Anatomy.TissueDefinition definition,
                                                      Anatomy.TissueCapacity available, double workJoules,
-                                                     LoadKind kind) {
+                                                     double trainingJoules) {
         // 用掉有效耐力的比例转换为剩余疲劳容量的比例，临时倍率不扩大疲劳账户。
         double fatigueCapacity = definition.fatigueCapacity();
         double consumedEnduranceRatio = workJoules / available.enduranceJoules();
@@ -307,30 +315,50 @@ public final class TissueCapabilities {
         if (!Double.isFinite(updatedFatigue) || updatedFatigue <= state.fatigue()) {
             throw MeridianErrors.rejectTransport(TransportRejectionReason.NUMERIC_LIMIT);
         }
-        double pendingTrainingLoad = trainingLoad(kind, state, workJoules);
+        double pendingTrainingLoad = state.pendingTrainingLoad() + trainingJoules;
+        if (!Double.isFinite(pendingTrainingLoad)) {
+            throw MeridianErrors.rejectTransport(TransportRejectionReason.NUMERIC_LIMIT);
+        }
         return new AnatomyState.Tissue(state.id(), state.hp(), updatedFatigue,
                 state.trainingGrowth(), pendingTrainingLoad);
     }
 
-    private static double trainingLoad(LoadKind kind, AnatomyState.Tissue state, double workJoules) {
-        // 普通做功保留原账，训练做功只在可信入口追加实际焦耳数。
-        if (kind == LoadKind.TRAINING) {
-            return addTrainingLoad(state, workJoules);
-        }
-        return state.pendingTrainingLoad();
+    private static double trainingJoules(VitalityState vitality, Anatomy.TissueDefinition definition,
+                                         AnatomyState.Tissue state, Anatomy.TissueCapacity available,
+                                         double workJoules) {
+        // 训练做功按力竭部分和年龄加权记负荷，成长减速在巩固时按剩余上限计算。
+        Anatomy.TissueTraining training = definition.training();
+        double exhaustedJoules = exhaustedJoules(definition, state, available, workJoules);
+        double freshJoules = workJoules - exhaustedJoules;
+        double fatigueWeightedJoules = freshJoules + exhaustedJoules * training.exhaustionLoadMultiplier();
+        return fatigueWeightedJoules * training.ageLoadMultiplier(vitality.ageSeconds());
     }
 
-    private static double addTrainingLoad(AnatomyState.Tissue state, double workJoules) {
-        // 待巩固账记录实际做功，成长减速在巩固时按当前剩余上限计算。
-        double pendingTrainingLoad = state.pendingTrainingLoad() + workJoules;
-        if (!Double.isFinite(pendingTrainingLoad)) {
-            throw MeridianErrors.rejectTransport(TransportRejectionReason.NUMERIC_LIMIT);
+    private static double exhaustedJoules(Anatomy.TissueDefinition definition, AnatomyState.Tissue state,
+                                          Anatomy.TissueCapacity available, double workJoules) {
+        // 一次做功内疲劳随做功线性上升：先算出到达力竭阈值要做多少功，超出的部分才算力竭。
+        double fatigueCapacity = definition.fatigueCapacity();
+        double threshold = definition.training().exhaustionFatigueRatio() * fatigueCapacity;
+        if (state.fatigue() >= threshold) {
+            return workJoules;
         }
-        return pendingTrainingLoad;
+        double remainingFatigueCapacity = fatigueCapacity - state.fatigue();
+        double joulesToThreshold = (threshold - state.fatigue()) / remainingFatigueCapacity
+                * available.enduranceJoules();
+        return Math.max(0, workJoules - joulesToThreshold);
     }
 
     public static BodySnapshot exertAll(BodySnapshot body, List<Exertion> loads) {
         // 一次动作的全部组织先在内存中验算；任何失败都不发布部分疲劳。
+        return exertAll(body, loads, LoadKind.NORMAL);
+    }
+
+    public static BodySnapshot exertAllTraining(BodySnapshot body, List<Exertion> loads) {
+        // 可信训练做功：声明训练参数的组织同时记待巩固负荷，其余组织照常只加疲劳。
+        return exertAll(body, loads, LoadKind.TRAINING);
+    }
+
+    private static BodySnapshot exertAll(BodySnapshot body, List<Exertion> loads, LoadKind kind) {
         if (loads.isEmpty() || loads.size() > 32) {
             throw MeridianErrors.invalid(MeridianErrors.INVALID_TISSUE_LOADS);
         }
@@ -340,7 +368,11 @@ public final class TissueCapabilities {
             if (!identities.add(load.tissueId())) {
                 throw MeridianErrors.invalid(MeridianErrors.INVALID_TISSUE_LOADS);
             }
-            BodySnapshot candidate = exert(body, load);
+            LoadKind tissueKind = LoadKind.NORMAL;
+            if (kind == LoadKind.TRAINING && requireTissueDefinition(body, load.tissueId()).training() != null) {
+                tissueKind = LoadKind.TRAINING;
+            }
+            BodySnapshot candidate = exert(body, load, tissueKind);
             for (int index = 0; index < updated.size(); index++) {
                 if (updated.get(index).id().equals(load.tissueId())) {
                     updated.set(index, candidate.tissueStates().get(index));

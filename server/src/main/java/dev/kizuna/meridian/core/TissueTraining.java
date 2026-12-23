@@ -8,7 +8,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
-/** 组织训练负荷的巩固算子；训练成长只改变有效耐力，不改变力量或爆发功率。 */
+/** 组织训练负荷的巩固算子；成长放大有效耐力和爆发功率（各按训练定义的上限折算），不改变力量。 */
 final class TissueTraining {
     private static final double MILLIS_PER_SECOND = 1_000;
     private static final double LOG_TWO = StrictMath.log(2);

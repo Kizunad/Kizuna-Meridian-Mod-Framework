@@ -72,7 +72,17 @@ message BodyCommand {
     ReviveBody revive_body = 31; // 仅可信健康入口；死体复活与寿元支出原子提交。
     RaiseTrainingGrowth raise_training_growth = 32; // 仅可信训练入口；把组织已巩固的训练成长抬到给定值，只升不降。
     SetOrganCapacities set_organ_capacities = 33; // 仅可信健康入口；调整器官实际真元容量，不低于占用加预约。
+    SetTissueTraining set_tissue_training = 34; // 仅可信构型维护入口；整块替换组织的训练参数。
   }
+}
+
+message SetTissueTraining {
+  repeated TissueTrainingAssignment tissues = 1; // 组织实际 ID 唯一，1 到 MAX_LIST_ENTRIES 项，整批成功或拒绝。
+}
+
+message TissueTrainingAssignment {
+  string tissue_id = 1;
+  TissueTraining training = 2; // 必填；替换后已巩固成长超过新耐力上限的截到上限。
 }
 
 message RaiseTrainingGrowth {
@@ -190,6 +200,9 @@ message ExertTissue {
 // 同一动作同时消耗多个组织预算，整批校验后一次提交。
 message ExertTissues {
   repeated ExertTissue loads = 1;
+  // 可信训练做功：声明训练参数的组织同时记待巩固负荷，其余组织照常只加疲劳。
+  // 仅可信训练入口接受；普通命令入口拒绝。
+  bool training = 2;
 }
 
 // 宿主内部可信事实，不是 RequestEnvelope 的可上传字段。

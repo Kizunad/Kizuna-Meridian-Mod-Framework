@@ -176,6 +176,8 @@ public final class MeridianProtocol {
         switch (command.getOperationCase()) {
             case FILL_MODULE_TAGS ->
                     dev.kizuna.meridian.server.ModuleTagExecution.validate(command.getFillModuleTags());
+            case SET_TISSUE_TRAINING -> dev.kizuna.meridian.server.TissueTrainingExecution.validate(
+                    command.getSetTissueTraining());
             case RAISE_TRAINING_GROWTH -> dev.kizuna.meridian.server.TrainingGrowthExecution.validate(
                     command.getRaiseTrainingGrowth());
             case EXECUTE_ACTIVITY -> dev.kizuna.meridian.server.BodyActivityExecution.validate(command.getExecuteActivity());

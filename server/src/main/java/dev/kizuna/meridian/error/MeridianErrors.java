@@ -14,6 +14,8 @@ public final class MeridianErrors {
     public static final String MODULE_TAGS_STAGE = "标签补齐事务改变了标签与版本以外的身体事实";
     public static final String INVALID_TRAINING_GROWTH = "训练成长需要唯一的实际组织、组织声明了训练定义、目标非负且不超过成长上限";
     public static final String TRAINING_GROWTH_STAGE = "训练成长事务改变了训练成长与版本以外的身体事实";
+    public static final String INVALID_TISSUE_TRAINING = "组织训练参数替换需要唯一的实际组织和完整有效的训练定义";
+    public static final String TISSUE_TRAINING_STAGE = "训练参数替换事务改变了训练参数、截顶成长与版本以外的身体事实";
     public static final String INVALID_QI_CAPTURE = "接触摄入需要有效器官、单种输入配方和正数采样体积";
     public static final String QI_CAPTURE_FACT = "接触摄入回执与环境、身体或配方不一致";
     public static final String INVALID_OUTPUT_ROUTE =
@@ -36,6 +38,26 @@ public final class MeridianErrors {
         private TrainingGrowthRejected(FailureCode code) {
             // 区分未知组织、越过上限及版本耗尽，供命令处理器整笔拒绝。
             super(required(code, INVALID_TRAINING_GROWTH).name());
+            this.code = code;
+        }
+
+        public FailureCode code() {
+            // 业务调用方读取固定错误码，避免解析异常文本。
+            return code;
+        }
+    }
+
+    public static TissueTrainingRejected rejectTissueTraining(FailureCode code) {
+        // 训练参数替换失败使用协议类别，不把构型诊断文本作为线协议。
+        return new TissueTrainingRejected(code);
+    }
+
+    public static final class TissueTrainingRejected extends RuntimeException {
+        private final FailureCode code;
+
+        private TissueTrainingRejected(FailureCode code) {
+            // 区分未知组织及版本耗尽，供命令处理器整笔拒绝。
+            super(required(code, INVALID_TISSUE_TRAINING).name());
             this.code = code;
         }
 

@@ -214,19 +214,55 @@ public final class BodyProtobuf {
                 value.getTagsList().stream().map(DefinitionId::new).toList(), training);
     }
 
-    private static BodyMessages.TissueTraining toTraining(Anatomy.TissueTraining value) {
-        // 训练参数只在内容明确声明时编码，旧组织继续使用缺省状态。
-        return BodyMessages.TissueTraining.newBuilder()
+    public static BodyMessages.TissueTraining toTraining(Anatomy.TissueTraining value) {
+        // 训练参数只在内容明确声明时编码；取缺省值的可选项不写出，旧组织编码保持不变。
+        var builder = BodyMessages.TissueTraining.newBuilder()
                 .setMaximumGrowth(value.maximumGrowth())
                 .setConsolidationHalfLifeSeconds(value.consolidationHalfLifeSeconds())
-                .setWorkJoulesPerGrowth(value.workJoulesPerGrowth())
-                .build();
+                .setWorkJoulesPerGrowth(value.workJoulesPerGrowth());
+        if (value.burstMaximumGrowth() != Anatomy.TissueTraining.NO_BURST_GROWTH) {
+            builder.setBurstMaximumGrowth(value.burstMaximumGrowth());
+        }
+        if (value.exhaustionFatigueRatio() != Anatomy.TissueTraining.NO_EXHAUSTION_RATIO) {
+            builder.setExhaustionFatigueRatio(value.exhaustionFatigueRatio());
+        }
+        if (value.exhaustionLoadMultiplier() != Anatomy.TissueTraining.NEUTRAL_LOAD_MULTIPLIER) {
+            builder.setExhaustionLoadMultiplier(value.exhaustionLoadMultiplier());
+        }
+        if (value.youthAgeLimitSeconds() != Anatomy.TissueTraining.NO_YOUTH_SECONDS) {
+            builder.setYouthAgeLimitSeconds(value.youthAgeLimitSeconds());
+        }
+        if (value.youthLoadMultiplier() != Anatomy.TissueTraining.NEUTRAL_LOAD_MULTIPLIER) {
+            builder.setYouthLoadMultiplier(value.youthLoadMultiplier());
+        }
+        return builder.build();
     }
 
-    private static Anatomy.TissueTraining fromTraining(BodyMessages.TissueTraining value) {
-        // 参数由核心 record 重新检查正数与有限性，协议映射不复制业务规则。
+    public static Anatomy.TissueTraining fromTraining(BodyMessages.TissueTraining value) {
+        // 参数由核心 record 重新检查范围与有限性；缺省的可选项取不改变旧行为的值。
+        double burstMaximumGrowth = Anatomy.TissueTraining.NO_BURST_GROWTH;
+        if (value.hasBurstMaximumGrowth()) {
+            burstMaximumGrowth = value.getBurstMaximumGrowth();
+        }
+        double exhaustionFatigueRatio = Anatomy.TissueTraining.NO_EXHAUSTION_RATIO;
+        if (value.hasExhaustionFatigueRatio()) {
+            exhaustionFatigueRatio = value.getExhaustionFatigueRatio();
+        }
+        double exhaustionLoadMultiplier = Anatomy.TissueTraining.NEUTRAL_LOAD_MULTIPLIER;
+        if (value.hasExhaustionLoadMultiplier()) {
+            exhaustionLoadMultiplier = value.getExhaustionLoadMultiplier();
+        }
+        double youthAgeLimitSeconds = Anatomy.TissueTraining.NO_YOUTH_SECONDS;
+        if (value.hasYouthAgeLimitSeconds()) {
+            youthAgeLimitSeconds = value.getYouthAgeLimitSeconds();
+        }
+        double youthLoadMultiplier = Anatomy.TissueTraining.NEUTRAL_LOAD_MULTIPLIER;
+        if (value.hasYouthLoadMultiplier()) {
+            youthLoadMultiplier = value.getYouthLoadMultiplier();
+        }
         return new Anatomy.TissueTraining(value.getMaximumGrowth(), value.getConsolidationHalfLifeSeconds(),
-                value.getWorkJoulesPerGrowth());
+                value.getWorkJoulesPerGrowth(), burstMaximumGrowth, exhaustionFatigueRatio,
+                exhaustionLoadMultiplier, youthAgeLimitSeconds, youthLoadMultiplier);
     }
 
     private static BodyMessages.OrganDefinition toOrgan(Anatomy.OrganDefinition value) {

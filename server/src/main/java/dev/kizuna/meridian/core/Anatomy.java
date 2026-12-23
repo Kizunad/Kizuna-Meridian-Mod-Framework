@@ -114,13 +114,49 @@ public final class Anatomy {
         }
     }
 
+    /**
+     * 组织训练参数。同一个已巩固成长值放大耐力，并按比例放大爆发功率；力量不变。
+     * 做功记入待巩固负荷时，力竭阈值以上的部分和年少期各乘自己的倍率，两者相乘。
+     */
     public record TissueTraining(double maximumGrowth, double consolidationHalfLifeSeconds,
-                                 double workJoulesPerGrowth) {
+                                 double workJoulesPerGrowth, double burstMaximumGrowth,
+                                 double exhaustionFatigueRatio, double exhaustionLoadMultiplier,
+                                 double youthAgeLimitSeconds, double youthLoadMultiplier) {
+        public static final double NO_BURST_GROWTH = 0;
+        public static final double NO_EXHAUSTION_RATIO = 1;
+        public static final double NEUTRAL_LOAD_MULTIPLIER = 1;
+        public static final double NO_YOUTH_SECONDS = 0;
+
+        public TissueTraining(double maximumGrowth, double consolidationHalfLifeSeconds,
+                              double workJoulesPerGrowth) {
+            // 只声明耐力成长的旧内容：爆发不长，做功按实际焦耳记负荷。
+            this(maximumGrowth, consolidationHalfLifeSeconds, workJoulesPerGrowth, NO_BURST_GROWTH,
+                    NO_EXHAUSTION_RATIO, NEUTRAL_LOAD_MULTIPLIER, NO_YOUTH_SECONDS, NEUTRAL_LOAD_MULTIPLIER);
+        }
+
         public TissueTraining {
             // 成长、巩固半衰期和做功换算都必须是正数，避免配置出永不生效的训练能力。
             DataChecks.positive(maximumGrowth, "组织耐力成长上限");
             DataChecks.positive(consolidationHalfLifeSeconds, "组织训练巩固半衰期");
             DataChecks.positive(workJoulesPerGrowth, "组织训练做功换算");
+            DataChecks.nonNegative(burstMaximumGrowth, "组织爆发成长上限");
+            DataChecks.atMost(exhaustionFatigueRatio, 1, "组织力竭阈值比例");
+            DataChecks.positive(exhaustionLoadMultiplier, "组织力竭训练倍率");
+            DataChecks.nonNegative(youthAgeLimitSeconds, "组织年少训练年龄上限");
+            DataChecks.positive(youthLoadMultiplier, "组织年少训练倍率");
+        }
+
+        /** 已巩固耐力成长对应的爆发成长：两者同比例走向各自上限。 */
+        public double burstGrowth(double growth) {
+            return growth * burstMaximumGrowth / maximumGrowth;
+        }
+
+        /** 生物年龄对应的负荷倍率：低于年少上限取年少倍率，否则为 1。 */
+        public double ageLoadMultiplier(double ageSeconds) {
+            if (ageSeconds < youthAgeLimitSeconds) {
+                return youthLoadMultiplier;
+            }
+            return NEUTRAL_LOAD_MULTIPLIER;
         }
     }
 

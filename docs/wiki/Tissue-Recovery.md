@@ -40,8 +40,9 @@
 
 ## 训练成长
 
-组织声明 `training` 后，可信 `ActivityEffort.training` 才能把实际做功加入该组织的
-`pending_training_load`。训练与普通做功使用同一套力量、爆发功率、健康比例和疲劳预算，
+组织声明 `training` 后，可信 `ActivityEffort.training` 或宿主经 `handleExertion` 提交的
+`ExertTissues.training` 才能把做功加入该组织的 `pending_training_load`；力竭与年少加权见
+[组织训练成长](Tissue-Training.md)。训练与普通做功使用同一套力量、爆发功率、健康比例和疲劳预算，
 因此训练仍会增加疲劳；器官做功不能带训练标记。客户端或没有训练定义的组织不能伪造训练状态。
 
 待巩固负荷只在 `ACTIVE` 模式且组织没有被动作占用时结算。经过模拟秒数为 `t`、巩固半衰期为
@@ -49,8 +50,8 @@
 并乘以当前剩余成长空间与上限的比例。成长不超过 `maximum_growth`，到达上限后清除剩余负荷。
 动作占用、冻结模式、失能组织和所属部位归零都会保留待巩固负荷，待下一段可巩固时间继续结算。
 
-有效耐力使用 `基础耐力 × (1 + training_growth)`，再叠加伤势、疲劳和临时能力修正；力量与爆发功率
-不受训练成长影响。Human 的手臂与腿部训练参数及十二块肌肉配置位于
+有效耐力使用 `基础耐力 × (1 + training_growth)`，爆发功率按 `burst_maximum_growth` 同比例放大，
+再叠加伤势、疲劳和临时能力修正；力量不受训练成长影响。Human 的手臂与腿部训练参数及十二块肌肉配置位于
 `Kizuna-Meridian-Human-Addon/docs/wiki/Human-Definition.md`。
 
 ## 宿主接入与事件边界

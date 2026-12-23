@@ -486,6 +486,14 @@ public final class InMemoryBodyStore implements BodyTransactionStore, BodySnapsh
                     throw MeridianErrors.inconsistent(MeridianErrors.MODULE_TAGS_STAGE);
                 }
             }
+            if (receipt.getCommand().hasSetTissueTraining()) {
+                // 用同一替换规则复算，防止借训练参数维护修改资源、伤势或其他构型事实。
+                var expected = TissueTrainingExecution.apply(original.snapshot(),
+                        receipt.getCommand().getSetTissueTraining());
+                if (!next.equals(expected)) {
+                    throw MeridianErrors.inconsistent(MeridianErrors.TISSUE_TRAINING_STAGE);
+                }
+            }
             if (receipt.getCommand().hasRaiseTrainingGrowth()) {
                 // 用同一规则复算，防止借抬高训练成长修改资源、伤势或构型。
                 var expected = TrainingGrowthExecution.apply(original.snapshot(),
@@ -588,9 +596,9 @@ public final class InMemoryBodyStore implements BodyTransactionStore, BodySnapsh
             }
             if (receipt.getCommand().hasExertTissues()) {
                 // 多组织消耗同样复核整笔结果，恢复或重试不能漏掉其中一份疲劳。
-                var loads = receipt.getCommand().getExertTissues().getLoadsList().stream()
-                        .map(CapabilityProtobuf::fromExertion).toList();
-                if (!next.equals(TissueCapabilities.exertAll(original.snapshot(), loads))) {
+                var expected = TissueExertionExecution.apply(original.snapshot(),
+                        receipt.getCommand().getExertTissues());
+                if (!next.equals(expected)) {
                     throw MeridianErrors.inconsistent(Host.CAPABILITY_STAGE_MISMATCH);
                 }
             }
