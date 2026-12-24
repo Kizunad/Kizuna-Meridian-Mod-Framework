@@ -479,6 +479,33 @@
       ]
     },
     {
+      "id": "sounds",
+      "directory": "Kizuna-Meridian-Sounds",
+      "project": "kizuna-meridian-sounds",
+      "kz": {"branch": "main", "gametest": [{"task": ":runGametest", "runDirectory": "build/{name}", "arguments": ["-PgametestRunDir=build/{name}"]}]},
+      "modules": [
+        {"path": "", "candidate": "mod", "runtime": "mod", "coordinate": "dev.kizuna.meridian.sounds:kizuna-meridian-sounds"}
+      ]
+    },
+    {
+      "id": "decor",
+      "directory": "Kizuna-Meridian-Decor-Addon",
+      "project": "kizuna-meridian-decor-addon",
+      "kz": {"branch": "main", "gametest": [{"task": ":runGametest", "runDirectory": "build/{name}", "arguments": ["-PgametestRunDir=build/{name}"]}], "client": {"decor": {"task": ":runClientGametest", "runDirectory": "build/{name}", "arguments": ["-PclienttestRunDir=build/{name}"], "ok": {"report": "build/decor-client-results.txt"}}}},
+      "modules": [
+        {"path": "", "candidate": "mod", "runtime": "mod", "coordinate": "dev.kizuna.meridian.decor:kizuna-meridian-decor-addon"}
+      ]
+    },
+    {
+      "id": "plaques",
+      "directory": "Kizuna-Meridian-Plaques-Addon",
+      "project": "kizuna-meridian-plaques-addon",
+      "kz": {"branch": "main", "gametest": [{"task": ":runGametest", "runDirectory": "build/{name}", "arguments": ["-PgametestRunDir=build/{name}"]}], "client": {"plaques": {"task": ":runClientGametest", "runDirectory": "build/{name}", "arguments": ["-PclienttestRunDir=build/{name}"], "ok": {"report": "build/plaques-client-results.txt"}}}},
+      "modules": [
+        {"path": "", "candidate": "mod", "runtime": "mod", "coordinate": "dev.kizuna.meridian.plaques:kizuna-meridian-plaques-addon"}
+      ]
+    },
+    {
       "id": "humanoid-dummy",
       "directory": "Kizuna-Meridian-Humanoid-Dummy-Addon",
       "project": "kizuna-meridian-humanoid-dummy-addon",
@@ -508,6 +535,18 @@
       "kz": {"branch": "master", "gametest": [{"task": ":fabric:runGametest", "runDirectory": "fabric/build/gametest"}], "client": {"bubble": {"task": ":fabric:runClientTest", "runDirectory": "fabric/build/clienttest", "world": true, "originSelection": true, "ok": {"report": "fabric/build/clienttest-results.txt"}}}},
       "modules": [
         {"path": "shared"},
+        {"path": "server", "candidate": "library", "runtime": "library"},
+        {"path": "fabric", "candidate": "mod", "runtime": "mod"}
+      ]
+    },
+    {
+      "id": "timeline",
+      "version": "0.1.0",
+      "directory": "Kizuna-Meridian-Timeline-Addon",
+      "project": "kizuna-meridian-timeline-addon",
+      "kz": {"branch": "main", "gametest": [{"task": ":fabric:runGametest", "runDirectory": "fabric/build/{name}", "arguments": ["-PgametestRunDir=build/{name}"]}]},
+      "modules": [
+        {"path": "shared", "candidate": "library", "runtime": "library"},
         {"path": "server", "candidate": "library", "runtime": "library"},
         {"path": "fabric", "candidate": "mod", "runtime": "mod"}
       ]
@@ -565,6 +604,15 @@
         "client": {"roads": {"task": ":runClientGametest", "runDirectory": "build/{name}", "arguments": ["-PclienttestRunDir=build/{name}"], "ok": {"report": "build/{name}/roads-client-results.txt"}}}},
       "modules": [
         {"path": "", "candidate": "mod", "runtime": "mod", "coordinate": "dev.kizuna.meridian.roads:kizuna-meridian-roads"}
+      ]
+    },
+    {
+      "id": "town",
+      "directory": "Kizuna-Meridian-Town-Addon",
+      "project": "kizuna-meridian-town-addon",
+      "kz": {"branch": "main", "gametest": [{"task": ":runGametest", "runDirectory": "build/{name}", "arguments": ["-PgametestRunDir=build/{name}"]}], "client": {"town": {"task": ":runClientGametest", "runDirectory": "build/{name}", "arguments": ["-PclienttestRunDir=build/{name}"], "ok": {"report": "build/{name}/town-client.txt"}}}},
+      "modules": [
+        {"path": "", "candidate": "mod", "runtime": "mod", "coordinate": "dev.kizuna.meridian.town:kizuna-meridian-town-addon"}
       ]
     },
     {
@@ -636,6 +684,15 @@
       "kz": {"branch": "main", "gametest": [{"task": ":runGametest", "runDirectory": "build/gametest"}], "client": {"agent": {"task": ":runClientGametest", "arguments": [], "runDirectory": "build/clienttest", "ok": {"report": "build/clienttest-results.txt"}}}},
       "modules": [
         {"path": "", "candidate": "mod"}
+      ]
+    },
+    {
+      "id": "escort",
+      "directory": "Kizuna-Meridian-Escort-Addon",
+      "project": "kizuna-meridian-escort-addon",
+      "kz": {"branch": "main", "gametest": [{"task": ":runGametest", "runDirectory": "build/{name}", "arguments": ["-PgametestRunDir=build/{name}"]}]},
+      "modules": [
+        {"path": "", "candidate": "mod", "runtime": "mod", "coordinate": "dev.kizuna.meridian.escort:kizuna-meridian-escort-addon"}
       ]
     }
   ]
