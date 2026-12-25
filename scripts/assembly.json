@@ -625,6 +625,17 @@
       ]
     },
     {
+      "id": "social",
+      "directory": "Kizuna-Meridian-Social-Addon",
+      "project": "kizuna-meridian-social-addon",
+      "kz": {"branch": "main",
+        "gametest": [{"task": ":runGametest", "runDirectory": "build/{name}", "arguments": ["-PgametestRunDir=build/{name}"]}],
+        "client": {"talk": {"task": ":runClientGametest", "runDirectory": "build/{name}", "arguments": ["-PclienttestRunDir=build/{name}"], "ok": {"report": "build/social-client-results.txt"}}}},
+      "modules": [
+        {"path": "", "candidate": "mod", "runtime": "mod", "coordinate": "dev.kizuna.meridian.social:kizuna-meridian-social-addon"}
+      ]
+    },
+    {
       "id": "passersby",
       "directory": "Kizuna-Meridian-Passersby-Addon",
       "project": "kizuna-meridian-passersby-addon",
@@ -633,6 +644,17 @@
         "client": {"passers": {"task": ":runClientGametest", "runDirectory": "build/{name}", "arguments": ["-PclienttestRunDir=build/{name}"], "ok": {"report": "build/passersby-client-results.txt"}}}},
       "modules": [
         {"path": "", "candidate": "mod", "runtime": "mod", "coordinate": "dev.kizuna.meridian.passersby:kizuna-meridian-passersby-addon"}
+      ]
+    },
+    {
+      "id": "townsfolk",
+      "directory": "Kizuna-Meridian-Townsfolk-Addon",
+      "project": "kizuna-meridian-townsfolk-addon",
+      "kz": {"branch": "main",
+        "gametest": [{"task": ":runGametest", "runDirectory": "build/{name}", "arguments": ["-PgametestRunDir=build/{name}"]}],
+        "client": {"film": {"task": ":runClientGametest", "runDirectory": "build/{name}", "arguments": ["-PclienttestRunDir=build/{name}"], "ok": {"report": "build/townsfolk-client-results.txt"}}}},
+      "modules": [
+        {"path": "", "candidate": "mod", "runtime": "mod", "coordinate": "dev.kizuna.meridian.townsfolk:kizuna-meridian-townsfolk-addon"}
       ]
     },
     {

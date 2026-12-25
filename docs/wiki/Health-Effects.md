@@ -69,7 +69,7 @@
 
 ### 通用随机部位兜底
 
-`DefaultBodyDamageHandler` 是未显式装配策略时的默认实现：已有 `hit` 时只扣该账户；没有 `hit` 时，从实际 `part_states` 中 HP 大于零的部位等概率抽取一个。没有候选时返回 `MODULE_UNAVAILABLE`，不伪造部位。它不使用人体 ID、模型体积、护甲或五行分支。
+`DefaultBodyDamageHandler` 是未显式装配策略时的默认实现：已有 `hit` 时只扣该账户；没有 `hit` 时，从实际 `part_states` 中 HP 大于零的部位等概率抽取一个。没有候选时返回 `MODULE_UNAVAILABLE`，不伪造部位。它不使用人体 ID、模型体积、护甲或五行分支。剂量小到减不动该账户的血量时，返回空损失，命令照常提交。
 
 默认策略只在投影结果中全部部位 HP 都为零时判死，不含头部、心脏等生物特定阈值。安装的 Addon 完整替换默认策略；它可以复用 `DefaultBodyDamageHandler.selectHit`，也可以自行决定未指定命中的选择规则。其他语言宿主实现相同等概率规则即可，不要求跨语言随机序列一致。
 

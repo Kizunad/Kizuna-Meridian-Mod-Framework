@@ -497,6 +497,32 @@ public class BodyHealthTest {
                 .setDamageBody(damage().getDamageBody().toBuilder().setHit(HealthTarget.getDefaultInstance()))));
     }
 
+    @Test
+    public void defaultDamageThatCannotMoveHpCommitsWithoutLosses() {
+        // 剂量小到减不动血量时按没伤到提交，不能让整条命令以 NUMERIC_LIMIT 失败；组织、器官账户同理。
+        for (HealthTarget target : List.of(part(), tissue(), organ())) {
+            var store = new InMemoryBodyStore(List.of(body()), List.of());
+            var residue = damage().setDamageBody(damage().getDamageBody().toBuilder()
+                    .setHit(target).setKind(DamageKind.CUSTOM).setDamageHp(1e-17));
+            var response = MeridianProtocol.decodeResponse(defaultHandler(store)
+                    .handleHealthEffect("host", request("residue", 0, residue)));
+            assertTrue(response.toString(), response.hasCommandCommitted());
+            var resolution = store.receipts().getFirst().getHealth().getDamageResolution();
+            assertEquals(0, resolution.getLossesCount());
+            assertFalse(resolution.getLethal());
+            BodySnapshot after = store.find(body().id()).orElseThrow();
+            assertEquals(body().partStates(), after.partStates());
+            assertEquals(body().tissueStates(), after.tissueStates());
+            assertEquals(body().organStates(), after.organStates());
+        }
+
+        // 身上没有的目标不能借这条规则当成没伤到。
+        var missing = damage().setDamageBody(damage().getDamageBody().toBuilder()
+                .setHit(HealthTarget.newBuilder().setPartId("absent")).setDamageHp(1e-17));
+        failure(defaultHandler(new InMemoryBodyStore(List.of(body()), List.of()))
+                .handleHealthEffect("host", request("missing", 0, missing)), FailureCode.MODULE_NOT_FOUND);
+    }
+
     private static BodyCommandHandler<String> defaultHandler(InMemoryBodyStore store) {
         // 旧构造器现在装配通用兜底，仍使用与附属策略相同的授权和事务入口。
         return new BodyCommandHandler<>((caller, command) -> Optional.of(caller),

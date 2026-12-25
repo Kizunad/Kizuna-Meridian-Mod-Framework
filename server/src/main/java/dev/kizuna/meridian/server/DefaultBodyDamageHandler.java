@@ -39,8 +39,32 @@ public final class DefaultBodyDamageHandler implements BodyDamageHandler {
             }
         }
 
-        return DamageResolution.newBuilder().setLethal(lethal)
-                .addLosses(HpLoss.newBuilder().setTarget(hit).setHp(damageHp)).build();
+        var resolution = DamageResolution.newBuilder().setLethal(lethal);
+        if (moves(currentHp(context, hit), damageHp)) {
+            resolution.addLosses(HpLoss.newBuilder().setTarget(hit).setHp(damageHp));
+        }
+        return resolution.build();
+    }
+
+    private static boolean moves(double hp, double amount) {
+        // 减不动血量的零头按没伤到处理，否则提交时会按精度丢失拒绝整笔；已经归零的账户照旧记损失，由提交方裁剪。
+        return hp == 0 || hp - Math.min(hp, amount) != hp;
+    }
+
+    private static double currentHp(DamageContext context, HealthTarget target) {
+        // 身上没有的目标当作 0：损失原样留着，由提交方按找不到模块拒绝。
+        var body = context.getBody();
+        return switch (target.getModuleCase()) {
+            case PART_ID -> body.getPartStatesList().stream().filter(part -> part.getId().equals(target.getPartId()))
+                    .mapToDouble(part -> part.getHp()).findFirst().orElse(0);
+            case TISSUE_ID -> body.getTissueStatesList().stream()
+                    .filter(tissue -> tissue.getId().equals(target.getTissueId()))
+                    .mapToDouble(tissue -> tissue.getHp()).findFirst().orElse(0);
+            case ORGAN_ID -> body.getOrganStatesList().stream()
+                    .filter(organ -> organ.getId().equals(target.getOrganId()))
+                    .mapToDouble(organ -> organ.getHp()).findFirst().orElse(0);
+            case MODULE_NOT_SET -> 0;
+        };
     }
 
     public static HealthTarget selectHit(DamageContext context) {
