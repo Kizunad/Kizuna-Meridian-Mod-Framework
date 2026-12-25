@@ -564,6 +564,15 @@
       ]
     },
     {
+      "id": "forge",
+      "directory": "Kizuna-Meridian-Forge-Addon",
+      "project": "kizuna-meridian-forge-addon",
+      "kz": {"branch": "main", "gametest": [{"task": ":runGametest", "runDirectory": "build/{name}", "arguments": ["-PgametestRunDir=build/{name}"]}], "client": {"arms": {"task": ":runClientGametest", "runDirectory": "build/{name}", "arguments": ["-PclienttestRunDir=build/{name}"], "ok": {"report": "build/forge-client-results.txt"}}}},
+      "modules": [
+        {"path": "", "candidate": "mod", "runtime": "mod", "coordinate": "dev.kizuna.meridian.forge:kizuna-meridian-forge-addon"}
+      ]
+    },
+    {
       "id": "story",
       "version": "0.1.1",
       "directory": "Kizuna-Meridian-Story-Addon",
