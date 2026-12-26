@@ -161,6 +161,7 @@ message CaptureQi {
   string recipe_id = 2;
   int32 recipe_version = 3;
   double sample_volume_blocks = 4; // 一个粒子代表的环境体积，由生物吐纳配置提供。
+  bool contact_only = 5; // 器官已满、吸到又原样呼回来源；身体真元不变，只给进行中的开脉留摄入证据。
 }
 
 message QiCaptureResult {

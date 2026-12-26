@@ -5,6 +5,7 @@ import dev.kizuna.meridian.error.MeridianErrors.Data;
 
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -28,7 +29,7 @@ public final class PassiveQiDiffusion {
         var accounts = new QiAccounts(body);
         TransitLoad load = TransitLoad.of(accounts, body.transits());
         for (Anatomy.Connection connection : connections) {
-            if (plan(accounts, load, connection).isPresent()) {
+            if (plan(accounts, load, connection, null).isPresent()) {
                 return Optional.of(body.settledAt());
             }
         }
@@ -53,8 +54,29 @@ public final class PassiveQiDiffusion {
                 .toList();
     }
 
+    /**
+     * 一次推进里各条连接上回判「不发运」时看到的输入。一次长推进有几百个到达事件，每个事件只动一两个账户，
+     * 其余连接两端都没变，再算一遍必然还是不发；输入有任何一项不同就照常重算。
+     * 只能配同一份账户视图用：端点的容量和吞吐在一份视图里不变。
+     */
+    static final class Idle {
+        private final Map<Anatomy.Connection, Inputs> inputs = new IdentityHashMap<>();
+        /** 打开 {@code meridian.dedup.verify} 时照旧重算，结论不同就报错；单测默认打开。 */
+        private final boolean verify = Boolean.getBoolean("meridian.dedup.verify");
+
+        /** 账户明细不可变，按实例比；在途占用是汇总出来的数，按值比。 */
+        private record Inputs(QiInventory source, QiInventory target, OrganProcess targetProcess,
+                              double sourceUsed, double targetUsed, double targetReserved) {
+            private boolean same(Inputs other) {
+                return other != null && source == other.source && target == other.target
+                        && targetProcess == other.targetProcess && sourceUsed == other.sourceUsed
+                        && targetUsed == other.targetUsed && targetReserved == other.targetReserved;
+            }
+        }
+    }
+
     static List<QiTransit> dispatchDue(BodyView body, QiAccounts accounts, List<QiTransit> transits,
-                                      List<Anatomy.Connection> connections, long atMillis) {
+                                      List<Anatomy.Connection> connections, Idle idle, long atMillis) {
         // 每次新预约马上加入当前候选账本，后续分支只能使用剩余吞吐和目标容量。
         // 在途占用进来时汇总一次；发运只会在列表末尾追加一批，追加后把这一批补记进汇总。
         List<QiTransit> pendingTransits = transits;
@@ -64,7 +86,7 @@ public final class PassiveQiDiffusion {
             // 同一事件内用尽可用批次或吞吐，避免宿主分段调用凭空提前启动额外批次。
             dispatched = false;
             for (Anatomy.Connection connection : connections) {
-                Optional<QiTransport.Request> request = plan(accounts, load, connection);
+                Optional<QiTransport.Request> request = plan(accounts, load, connection, idle);
                 if (request.isPresent()) {
                     pendingTransits = QiTransport.dispatchPassive(body, accounts, pendingTransits, connection,
                             request.get(), atMillis);
@@ -77,13 +99,35 @@ public final class PassiveQiDiffusion {
     }
 
     private static Optional<QiTransport.Request> plan(QiAccounts accounts, TransitLoad load,
-                                                     Anatomy.Connection connection) {
+                                                     Anatomy.Connection connection, Idle idle) {
         // 1. 只沿完好的已声明通路扩散；外壁和器官加工原料不进入自然流动账户。
         QiAccounts.Endpoint source = accounts.endpoint(connection.from());
         QiAccounts.Endpoint target = accounts.endpoint(connection.to());
         if (!accounts.available(source) || !accounts.available(target)) {
             return Optional.empty();
         }
+        if (idle == null) {
+            return plan(accounts, load, connection, source, target);
+        }
+        var inputs = new Idle.Inputs(accounts.inventory(source), accounts.inventory(target), accounts.process(target),
+                load.usedThroughput(source), load.usedThroughput(target), load.reservedVolume(target));
+        boolean unchanged = inputs.same(idle.inputs.get(connection));
+        if (unchanged && !idle.verify) {
+            return Optional.empty();
+        }
+        Optional<QiTransport.Request> request = plan(accounts, load, connection, source, target);
+        if (unchanged && request.isPresent()) {
+            throw MeridianErrors.inconsistent(MeridianErrors.Host.TRANSPORT_STAGE_MISMATCH);
+        }
+        if (request.isEmpty()) {
+            idle.inputs.put(connection, inputs);
+        }
+        return request;
+    }
+
+    private static Optional<QiTransport.Request> plan(QiAccounts accounts, TransitLoad load,
+                                                     Anatomy.Connection connection, QiAccounts.Endpoint source,
+                                                     QiAccounts.Endpoint target) {
         // 带属性的真元留在本经，只有无属性真元随压差流动；属性真元照样占容，计入压差。
         QiInventory sourceQi = accounts.inventory(source);
         QiInventory movableQi = sourceQi.ofAttribute(Qi.QiAttribute.NONE);

@@ -15,6 +15,16 @@ public record QiInventory(List<Qi> entries) {
     public QiInventory {
         // 复制后逐项检查，避免账户建成后从外部插入未经校验的明细。
         entries = List.copyOf(entries);
+        if (entries.size() == 1) {
+            // 单条明细不会重复，合计就是它本身；数量和体积是否有限由 Qi 构造时查过。
+            DataChecks.positive(entries.get(0).amount(), "账户明细数量");
+        } else if (!entries.isEmpty()) {
+            validate(entries);
+        }
+    }
+
+    private static void validate(List<Qi> entries) {
+        // 多条明细要查同类重复，还要查合计。
         Set<Kind> kinds = new HashSet<>();
         for (Qi entry : entries) {
             DataChecks.positive(entry.amount(), "账户明细数量");
@@ -107,10 +117,17 @@ public record QiInventory(List<Qi> entries) {
     public QiInventory ofAttribute(Qi.QiAttribute attribute) {
         // 只留指定属性的明细，顺序与数量不变。
         MeridianErrors.required(attribute, Data.QI_ATTRIBUTE_REQUIRED);
-        List<Qi> selected = entries.stream()
-                .filter(entry -> entry.attribute().equals(attribute))
-                .toList();
-        return new QiInventory(selected);
+        var selected = new java.util.ArrayList<Qi>(entries.size());
+        for (Qi entry : entries) {
+            if (entry.attribute().equals(attribute)) {
+                selected.add(entry);
+            }
+        }
+        if (selected.size() == entries.size()) {
+            // 全是这种属性，账户不可变，直接给回自己。
+            return this;
+        }
+        return selected.isEmpty() ? EMPTY : new QiInventory(selected);
     }
 
     public static QiInventory combine(List<QiInventory> inventories) {

@@ -9,6 +9,7 @@ import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -194,22 +195,18 @@ public final class QiTransport {
 
     static List<QiTransit> arrive(BodyView body, QiAccounts accounts, List<QiTransit> transits, long atMillis) {
         // 由资源事件合并器按时间调用；同一时刻按稳定 ID 入账，阻塞记录可以重新尝试。
-        var connections = DataChecks.index(body.structure().connections(), Anatomy.Connection::id, "连接");
-        var pendingTransits = new ArrayList<QiTransit>();
-        List<QiTransit> orderedTransits = transits.stream()
+        // 闭环的结束、提纯和返回必须由可信活动在同一事务结算；没到时刻的批次原样留着。
+        List<QiTransit> dueTransits = transits.stream()
+                .filter(transit -> transit.circuit() == null && transit.arrivalMillis() <= atMillis)
                 .sorted(Comparator.comparingLong(QiTransit::arrivalMillis).thenComparing(QiTransit::id))
                 .toList();
-        for (var transit : orderedTransits) {
-            if (transit.circuit() != null) {
-                // 闭环的结束、提纯和返回必须由可信活动在同一事务结算。
-                pendingTransits.add(transit);
-                continue;
-            }
-            if (transit.arrivalMillis() > atMillis) {
-                pendingTransits.add(transit);
-                continue;
-            }
-            Anatomy.Connection connection = connections.get(transit.connectionId());
+        if (dueTransits.isEmpty()) {
+            return transits;
+        }
+        // 记下到时的批次各自的结果：受阻的换成新记录，入账的为空。
+        var settled = new HashMap<String, Optional<QiTransit>>();
+        for (var transit : dueTransits) {
+            Anatomy.Connection connection = accounts.connection(transit.connectionId());
             QiAccounts.Endpoint source = accounts.endpoint(connection.from());
             QiAccounts.Endpoint target = accounts.endpoint(connection.to());
             if (source == null || target == null || source.id().equals(target.id())) {
@@ -225,20 +222,19 @@ public final class QiTransport {
             }
             if (blockedStatus != null) {
                 // 在途保留唯一货物所有权，已到达但受阻不再消耗输送吞吐，也不安排每毫秒重试。
-                pendingTransits.add(new QiTransit(transit.id(), transit.connectionId(), transit.cargo(),
-                        transit.arrivalMillis(), transit.throughputPerSecond(), blockedStatus));
+                settled.put(transit.id(), Optional.of(new QiTransit(transit.id(), transit.connectionId(),
+                        transit.cargo(), transit.arrivalMillis(), transit.throughputPerSecond(), blockedStatus)));
                 continue;
             }
 
             // 到达批次只能整批入账；成功即移除在途，保持相态、属性和外壁余额。
             QiInventory receivedQi = QiAccounting.credit(accounts.inventory(target), transit.cargo());
             accounts.replace(target, receivedQi);
+            settled.put(transit.id(), Optional.empty());
         }
         // 模块仍按原构型顺序输出；在途保留原列表顺序，避免纯排序造成无意义状态变化。
-        var pendingById = DataChecks.index(pendingTransits, QiTransit::id, "在途记录");
         return transits.stream()
-                .filter(transit -> pendingById.containsKey(transit.id()))
-                .map(transit -> pendingById.get(transit.id()))
+                .flatMap(transit -> settled.getOrDefault(transit.id(), Optional.of(transit)).stream())
                 .toList();
     }
 

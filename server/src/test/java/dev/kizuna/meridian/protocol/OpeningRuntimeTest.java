@@ -1,7 +1,11 @@
 package dev.kizuna.meridian.protocol;
 
 import dev.kizuna.meridian.core.*;
+import dev.kizuna.meridian.environment.EnvironmentAbsorption;
+import dev.kizuna.meridian.environment.EnvironmentConfigLoader;
+import dev.kizuna.meridian.environment.EnvironmentQiRules;
 import dev.kizuna.meridian.protocol.pb.BodyMessages;
+import dev.kizuna.meridian.protocol.pb.EnvironmentMessages.*;
 import dev.kizuna.meridian.protocol.pb.HealthMessages.DamageBody;
 import dev.kizuna.meridian.protocol.pb.HealthMessages.DamageKind;
 import dev.kizuna.meridian.protocol.pb.HealthMessages.DamageResolution;
@@ -481,6 +485,73 @@ public class OpeningRuntimeTest {
         assertEquals(pressurized.totalQi(), interrupted.totalQi() + store.environmentQi().totalQi(), 1e-9);
         assertArrayEquals(response, handler.handleHealthEffect("owner", request));
         assertEquals(interrupted, current(store));
+    }
+
+    @Test
+    public void contactWithFullOrganCountsAsSupplyWithoutMovingQi() {
+        // 器官装满时普通摄入照旧拒绝；接触原样呼回来源，只留证据，且和真实摄入共用每秒上限。
+        var supplyRule = rule().toBuilder().setPolicyConfig(SampleOpeningPolicy.configuration(2000, false, true)).build();
+        BodySnapshot idle = fullOrgan(body());
+        var store = new InMemoryBodyStore(List.of(idle), List.of(), QiInventory.empty(), List.of(ambient()));
+        assertEquals(FailureCode.CAPACITY_EXCEEDED, capture(store, "idle", true).getFailure().getCode());
+        assertEquals(idle, current(store));
+
+        BodySnapshot started = OpeningRuntime.start(idle, OpeningProtobuf.fromRule(supplyRule),
+                ActionProtobuf.fromDefinition(action()));
+        store = new InMemoryBodyStore(List.of(started), List.of(), QiInventory.empty(), List.of(ambient()));
+        assertEquals(FailureCode.CAPACITY_EXCEEDED, capture(store, "taken", false).getFailure().getCode());
+        assertEquals(started, current(store));
+        var contacted = capture(store, "contact", true);
+        assertTrue(contacted.toString(), contacted.hasCommandCommitted());
+        BodySnapshot after = current(store);
+        assertEquals(OpeningTask.Status.HOLDING, after.openingTask().status());
+        assertEquals(10, after.openingTask().intakeSamples().getFirst().qi(), 1e-9);
+        assertEquals(started.organStates(), after.organStates());
+        assertEquals(started.totalQi(), after.totalQi(), 0);
+        var source = store.environmentSource("sample:ambient").orElseThrow();
+        assertEquals(1000, BodyProtobuf.fromInventory(source.getInventory()).totalQi(), 1e-9);
+        assertEquals(FailureCode.CAPACITY_EXCEEDED, capture(store, "same-second", true).getFailure().getCode());
+
+        // 存档往返保留证据和本秒用量。
+        BodySnapshot loaded = BodyProtobuf.decodeSnapshot(BodyProtobuf.encodeSnapshot(after));
+        assertEquals(after, loaded);
+        var restored = new InMemoryBodyStore(List.of(loaded), store.receipts(), store.environmentQi(), List.of(source));
+        assertEquals(FailureCode.CAPACITY_EXCEEDED, capture(restored, "reloaded", true).getFailure().getCode());
+    }
+
+    private static BodySnapshot fullOrgan(BodySnapshot original) {
+        // 只把摄入器官的缓存装满。
+        var message = BodyProtobuf.toMessage(original).toBuilder();
+        double capacity = message.getStructure().getOrgans(0).getVolumeCapacity();
+        message.setOrganStates(0, message.getOrganStates(0).toBuilder()
+                .setBuffer(BodyProtobuf.toInventory(free(capacity * .01))));
+        return BodyProtobuf.fromMessage(message.build());
+    }
+
+    private static EnvironmentQiSource ambient() {
+        // 每格 10 元，采样一格正好用完这个器官一秒的上限。
+        var space = EnvironmentSpace.newBuilder().setProtocolVersion(1).setSourceId("sample:ambient")
+                .setKind(EnvironmentSpaceKind.REGION_BACKGROUND).setVolumeBlocks(100).build();
+        return EnvironmentAbsorption.initialize(space, free(1000), BodyProtobuf.toTime(plan(0).target()),
+                BodyProtobuf.toTime(plan(10000).target()), new EnvironmentQiRules(EnvironmentConfigLoader.defaults()));
+    }
+
+    private static ResponseEnvelope capture(InMemoryBodyStore store, String id, boolean contactOnly) {
+        // 走可信命中入口，配方产率两成。
+        var recipe = BodyMessages.OrganRecipe.newBuilder().setId("sample:contact").setVersion(1)
+                .setOrganKind("sample:filter").setInput(BodyProtobuf.toInventory(free(1)))
+                .setOutput(BodyProtobuf.toInventory(free(.2))).setDurationMillis(1)
+                .setMinimumRealm(BodyMessages.Realm.WANDERING_QI).build();
+        var handler = new BodyCommandHandler<String>((caller, command) -> Optional.of(caller),
+                (caller, command, body) -> true,
+                (caller, body) -> TimeAdvancePlan.newBuilder().setTarget(BodyProtobuf.toTime(plan(0).target()))
+                        .setBiologicalSecondsPerSimulationSecond(0).setMode(TimeAdvanceMode.ACTIVE).build(), store,
+                (caller, receipt, before, after) -> { /* 原子结果由测试读取。 */ },
+                new OrganRecipeCatalog(List.of(recipe)), (caller, body, plan) -> Optional.of("sample:ambient"));
+        var capture = CaptureQi.newBuilder().setOrganId("filter").setRecipeId(recipe.getId()).setRecipeVersion(1)
+                .setSampleVolumeBlocks(1).setContactOnly(contactOnly);
+        return MeridianProtocol.decodeResponse(handler.handleCapturedQi("owner",
+                request(store, id, BodyCommand.newBuilder().setCaptureQi(capture))));
     }
 
     private static BodySnapshot mixedGuidanceBody() {

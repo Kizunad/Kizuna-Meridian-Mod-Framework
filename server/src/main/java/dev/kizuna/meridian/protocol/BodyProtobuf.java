@@ -17,10 +17,21 @@ import dev.kizuna.meridian.core.QiTransit;
 import dev.kizuna.meridian.core.Realm;
 import dev.kizuna.meridian.core.TimeCursor;
 import dev.kizuna.meridian.core.VitalityState;
+import dev.kizuna.meridian.error.MeridianErrors;
 import dev.kizuna.meridian.protocol.pb.BodyMessages;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.function.Function;
 
 /** 核心值与 protoc 生成消息之间的边界；反向转换始终重新执行核心构造校验。 */
 public final class BodyProtobuf {
+    /**
+     * 每具身体最近一次转出的消息。身体快照和协议消息都不可变，按实例比对就够，不需要失效条件；
+     * 时间推进后没动的构型、部位、组织、器官和经脉仍是原来的实例，它们的消息直接沿用，不重转也不重验。
+     */
+    private static final EncodedBodies ENCODED = new EncodedBodies();
+
     private BodyProtobuf() {
         // 映射不持有身体状态，也不执行存储、时间推进或资源变更。
     }
@@ -45,64 +56,104 @@ public final class BodyProtobuf {
         return fromMessage(ProtoWire.read(bytes, BodyMessages.BodyTemplate.parser()));
     }
 
-    /**
-     * 上一次转出的身体和消息。一条命令会把同一份新身体转两遍只为校验，宿主随后取快照还要再转一遍。
-     * 身体快照和协议消息都不可变，同一份快照转出来的消息必然相同，所以只留最近一格，不需要失效条件；
-     * 换了一份快照（哪怕内容相等）就不命中。
-     */
-    private record Encoded(BodySnapshot body, BodyMessages.BodySnapshot message) { }
-
-    private static volatile Encoded lastEncoded;
-
     public static BodyMessages.BodySnapshot toMessage(BodySnapshot value) {
         // 刚转过的同一份快照直接复用；校验不过的不记，下次照常重新校验并拒绝。
-        Encoded last = lastEncoded;
+        EncodedBodies.Entry last = ENCODED.latest(value.id().value());
         if (last != null && last.body() == value) {
             return last.message();
         }
-        BodyMessages.BodySnapshot message = encode(value);
-        lastEncoded = new Encoded(value, message);
-        return message;
+        ProtoWire.Checked checked = encode(value, last);
+        if (last != null && verifying() && !encode(value, null).equals(checked)) {
+            // 沿用没动的部分必须和从头转一遍逐字段相同，各字段的计数也要一样。
+            throw MeridianErrors.inconsistent(MeridianErrors.Host.STAGE_MISMATCH);
+        }
+        ENCODED.remember(value, checked);
+        return (BodyMessages.BodySnapshot) checked.message();
+    }
+
+    private static boolean verifying() {
+        // 每次现读，单测可以在同一个 JVM 里开关对照。
+        return Boolean.getBoolean("meridian.dedup.verify");
     }
 
     /**
-     * 这份消息是不是刚由 {@link #toMessage} 从一具已构造好的身体转出来的同一个对象。
-     * 是的话它已过 {@link ProtoWire#validate}，再按核心规则构造一遍必然得回原身体，可以省掉（写路径去重 D，12-18）。
+     * 这份消息是不是由 {@link #toMessage} 从一具已构造好的身体转出来的同一个对象，是就给出那具身体。
+     * 它已过 {@link ProtoWire#validate}，再按核心规则构造一遍必然得回原身体，可以省掉（写路径去重 D，12-18）。
      * 系统属性 {@code meridian.dedup.verify} 打开时一律答否，照旧构造；单测默认打开。
      */
-    static boolean encodedHere(BodyMessages.BodySnapshot message) {
-        Encoded last = lastEncoded;
-        return last != null && last.message() == message && !Boolean.getBoolean("meridian.dedup.verify");
+    private static BodySnapshot encodedFrom(BodyMessages.BodySnapshot message) {
+        EncodedBodies.Entry last = ENCODED.latest(message.getId());
+        if (last == null || last.message() != message || verifying()) {
+            return null;
+        }
+        return last.body();
     }
 
-    private static BodyMessages.BodySnapshot encode(BodySnapshot value) {
+    static boolean encodedHere(BodyMessages.BodySnapshot message) {
+        return encodedFrom(message) != null;
+    }
+
+    private static ProtoWire.Checked encode(BodySnapshot value, EncodedBodies.Entry last) {
         // 仅映射唯一明细账本，不序列化可重新派生的真元总量、HP 比例和剩余寿命。
+        BodySnapshot before = last == null ? null : last.body();
+        BodyMessages.BodySnapshot sent = before == null ? null : last.message();
+        ProtoWire.Checked checked = before == null ? null : last.checked();
         var builder = BodyMessages.BodySnapshot.newBuilder()
                 .setSchemaVersion(value.schemaVersion())
                 .setId(value.id().value())
-                .setTemplate(toReference(value.template()))
-                .setStructure(toStructure(value.structure()))
+                .setTemplate(before != null && before.template() == value.template()
+                        ? sent.getTemplate() : toReference(value.template()))
+                .setStructure(before != null && before.structure() == value.structure()
+                        ? sent.getStructure() : toStructure(value.structure()))
                 .setRealm(BodyMessages.Realm.valueOf(value.realm().name()))
-                .addAllPartStates(value.partStates().stream().map(BodyProtobuf::toPartState).toList())
-                .addAllTissueStates(value.tissueStates().stream().map(BodyProtobuf::toTissueState).toList())
-                .addAllOrganStates(value.organStates().stream().map(BodyProtobuf::toOrganState).toList())
-                .addAllMeridianStates(value.meridianStates().stream().map(BodyProtobuf::toMeridianState).toList())
-                .addAllTransits(value.transits().stream().map(BodyProtobuf::toTransit).toList())
                 .setVitality(toVitality(value.vitality()))
                 .setSettledAt(toTime(value.settledAt()))
                 .setRevision(value.revision())
                 .putAllAddonProgress(value.addonProgress())
+                .addAllTransits(value.transits().stream().map(BodyProtobuf::toTransit).toList())
                 .addAllModifiers(value.modifiers().stream().map(CapabilityProtobuf::toModifier).toList())
                 .addAllActions(value.actions().stream().map(ActionProtobuf::toActive).toList());
+        if (before == null) {
+            builder.addAllPartStates(value.partStates().stream().map(BodyProtobuf::toPartState).toList())
+                    .addAllTissueStates(value.tissueStates().stream().map(BodyProtobuf::toTissueState).toList())
+                    .addAllOrganStates(value.organStates().stream().map(BodyProtobuf::toOrganState).toList())
+                    .addAllMeridianStates(value.meridianStates().stream().map(BodyProtobuf::toMeridianState).toList());
+        } else {
+            builder.addAllPartStates(changed(value.partStates(), before.partStates(),
+                            sent.getPartStatesList(), BodyProtobuf::toPartState))
+                    .addAllTissueStates(changed(value.tissueStates(), before.tissueStates(),
+                            sent.getTissueStatesList(), BodyProtobuf::toTissueState))
+                    .addAllOrganStates(changed(value.organStates(), before.organStates(),
+                            sent.getOrganStatesList(), BodyProtobuf::toOrganState))
+                    .addAllMeridianStates(changed(value.meridianStates(), before.meridianStates(),
+                            sent.getMeridianStatesList(), BodyProtobuf::toMeridianState));
+        }
         if (value.openingTask() != null) {
             builder.setOpeningTask(OpeningProtobuf.toTask(value.openingTask()));
         }
-        var message = builder.build();
-        ProtoWire.validate(message);
-        return message;
+        return ProtoWire.validateAfter(builder.build(), checked);
+    }
+
+    private static <T, M> List<M> changed(List<T> values, List<T> before, List<M> sent, Function<T, M> convert) {
+        // 逐位比实例：没动的沿用上一份的消息，动了的重转。
+        if (values == before) {
+            return sent;
+        }
+        var messages = new ArrayList<M>(values.size());
+        for (int index = 0; index < values.size(); index++) {
+            T value = values.get(index);
+            messages.add(index < before.size() && before.get(index) == value
+                    ? sent.get(index) : convert.apply(value));
+        }
+        return messages;
     }
 
     public static BodySnapshot fromMessage(BodyMessages.BodySnapshot value) {
+        // 本进程刚从一具身体转出来的消息，直接给回那具身体：只读查询每次都重建会把整套构型再验一遍。
+        BodySnapshot body = value == null ? null : encodedFrom(value);
+        if (body != null) {
+            return body;
+        }
         // 先拒绝缺失/未知字段，再让原有核心校验统一验证上限、引用和时序。
         ProtoWire.validate(value);
         return fromCheckedMessage(value);

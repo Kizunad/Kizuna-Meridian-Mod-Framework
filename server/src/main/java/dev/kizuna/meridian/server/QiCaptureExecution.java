@@ -25,14 +25,27 @@ final class QiCaptureExecution {
     private record Context(BodySnapshot body, Anatomy.OrganDefinition organ, AnatomyState.Organ state,
                            OrganRecipe recipe, EnvironmentQiSource source) { }
 
+    /** 口鼻接触到的一颗：来源里的原料、按浓度和存量算出的接触量、器官每秒上限。 */
+    private record Contact(Qi sourceQi, double rawAmount, double perSecond) { }
+
     private record Amounts(QiInventory absorbed, QiInventory output, QiInventory released) { }
 
     static Result calculate(BodySnapshot body, CaptureQi request, BodyMessages.OrganRecipe definition,
                             EnvironmentQiSource source) {
         // 候选身体、环境交换与回执一同交给事务发布，任何一步失败都不修改原账本。
         Context context = context(body, request, definition, source);
-        Amounts amounts = amounts(context, request.getSampleVolumeBlocks());
-        BodySnapshot updated = updateBody(context, amounts, QiCaptureRouting.of(body, definition, amounts.output()));
+        Contact contact = contact(context, request.getSampleVolumeBlocks());
+        Amounts amounts;
+        BodySnapshot updated;
+        if (request.getContactOnly()) {
+            double contactedQi = refusedAmount(context, contact);
+            amounts = breathedBack(contact, contactedQi);
+            updated = recordContact(context, contactedQi);
+        } else {
+            amounts = amounts(context, contact);
+            double contactedQi = Math.max(amounts.absorbed().totalQi(), contactedAmount(context, contact));
+            updated = updateBody(context, amounts, QiCaptureRouting.of(body, definition, amounts.output()), contactedQi);
+        }
         EnvironmentQiExchange exchange = exchange(body, source, amounts);
         EnvironmentQiSource updatedSource = EnvironmentAbsorption.apply(source, exchange);
         EnvironmentQiReceipt receipt = EnvironmentQiReceipt.newBuilder()
@@ -82,7 +95,7 @@ final class QiCaptureExecution {
         return new Context(body, organ, state, recipe, source);
     }
 
-    private static Amounts amounts(Context context, double sampleVolume) {
+    private static Contact contact(Context context, double sampleVolume) {
         // 每颗粒子代表固定体积；属性由粒子选择，总剂量随当前环境浓度变化。
         EnvironmentQiSource source = context.source();
         OrganRecipe recipe = context.recipe();
@@ -100,19 +113,54 @@ final class QiCaptureExecution {
             throw MeridianErrors.rejectIntake(FailureCode.NUMERIC_LIMIT);
         }
 
+        double perSecond = context.organ().intake().maxQiPerSecond() * sampleMultiplier;
+        return new Contact(sourceQi, Math.min(desiredRaw, availableRaw), perSecond);
+    }
+
+    private static double contactedAmount(Context context, Contact contact) {
+        // 开脉证据认接触到的量，不看器官装不装得下。
+        double limit = QiCaptureBudget.contactable(context.body(), context.organ().id(), contact.perSecond());
+        return Math.min(contact.rawAmount(), limit);
+    }
+
+    private static double refusedAmount(Context context, Contact contact) {
+        // 没有进行中的开脉、或者这一秒的上限已经用完，就没有可记的证据，照旧按容量拒绝。
+        OpeningTask task = context.body().openingTask();
+        double contactedQi = contactedAmount(context, contact);
+        if (task == null || !task.observes(context.organ().id()) || contactedQi <= 0) {
+            throw MeridianErrors.rejectIntake(FailureCode.CAPACITY_EXCEEDED);
+        }
+        return contactedQi;
+    }
+
+    private static Amounts breathedBack(Contact contact, double contactedQi) {
+        // 吸到多少就原样呼回多少，来源和身体的真元都不增不减。
+        var breathed = new QiInventory(List.of(contact.sourceQi().withAmount(contactedQi)));
+        return new Amounts(breathed, QiInventory.empty(), breathed);
+    }
+
+    private static BodySnapshot recordContact(Context context, double contactedQi) {
+        // 器官缓存和每秒额度都不动，只留证据。
+        BodySnapshot body = context.body();
+        var message = BodyProtobuf.toMessage(body).toBuilder().setRevision(body.revision() + 1).build();
+        return OpeningRuntime.recordIntake(BodyProtobuf.fromMessage(message), context.organ().id(), contactedQi);
+    }
+
+    private static Amounts amounts(Context context, Contact contact) {
+        // 空间和当秒额度决定这一颗实际收下多少。
+        OrganRecipe recipe = context.recipe();
         double room = room(context);
         double outputVolumePerInputQi = recipe.output().volume() / recipe.input().totalQi();
-        double perSecond = context.organ().intake().maxQiPerSecond() * sampleMultiplier;
-        double budget = QiCaptureBudget.available(context.body(), context.organ().id(), perSecond);
+        double budget = QiCaptureBudget.available(context.body(), context.organ().id(), contact.perSecond());
         if (budget <= 0) {
             throw MeridianErrors.rejectIntake(FailureCode.CAPACITY_EXCEEDED);
         }
-        double offered = Math.min(Math.min(desiredRaw, availableRaw), room / outputVolumePerInputQi);
+        double offered = Math.min(contact.rawAmount(), room / outputVolumePerInputQi);
         double rawAmount = Math.min(offered, budget);
         if (rawAmount <= 0) {
             throw MeridianErrors.rejectIntake(FailureCode.INSUFFICIENT_QI);
         }
-        return refine(recipe, sourceQi.withAmount(rawAmount));
+        return refine(recipe, contact.sourceQi().withAmount(rawAmount));
     }
 
     private static double room(Context context) {
@@ -146,7 +194,8 @@ final class QiCaptureExecution {
         return new Amounts(absorbed, output, released);
     }
 
-    private static BodySnapshot updateBody(Context context, Amounts amounts, QiCaptureRouting.Routing routing) {
+    private static BodySnapshot updateBody(Context context, Amounts amounts, QiCaptureRouting.Routing routing,
+                                           double contactedQi) {
         // 生成身体候选与开脉的新摄入证据，已有加工和疲劳不被本次接触覆盖。
         // 配方写了去处的产物直接记进对应经脉的内腔，其余的进器官缓存，同一笔提交。
         BodySnapshot body = context.body();
@@ -168,7 +217,7 @@ final class QiCaptureExecution {
         }
         var message = candidate.build();
         BodySnapshot updated = BodyProtobuf.fromMessage(message);
-        return OpeningRuntime.recordIntake(updated, state.id(), rawAmount);
+        return OpeningRuntime.recordIntake(updated, state.id(), contactedQi);
     }
 
     private static EnvironmentQiExchange exchange(BodySnapshot body, EnvironmentQiSource source, Amounts amounts) {

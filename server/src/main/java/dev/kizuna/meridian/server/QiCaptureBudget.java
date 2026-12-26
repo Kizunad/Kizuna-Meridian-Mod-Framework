@@ -4,6 +4,7 @@ import com.google.protobuf.Any;
 import com.google.protobuf.InvalidProtocolBufferException;
 import dev.kizuna.meridian.core.Anatomy;
 import dev.kizuna.meridian.core.BodySnapshot;
+import dev.kizuna.meridian.core.OpeningTask;
 import dev.kizuna.meridian.error.MeridianErrors;
 import dev.kizuna.meridian.protocol.pb.BodyMessages.CaptureBudget;
 import dev.kizuna.meridian.protocol.pb.BodyMessages.CaptureBudgetState;
@@ -30,6 +31,17 @@ final class QiCaptureBudget {
             throw MeridianErrors.rejectIntake(FailureCode.NUMERIC_LIMIT);
         }
         return Math.max(0, perSecond - consumed);
+    }
+
+    static double contactable(BodySnapshot body, Anatomy.OrganId organId, double perSecond) {
+        // 没收进去的接触不占摄入额度，但证据和真实摄入受同一个每秒上限，满着吸不会比平时攒得快。
+        double contacted = 0;
+        if (body.openingTask() != null) {
+            contacted = body.openingTask().intakeSamples().stream()
+                    .filter(sample -> sample.organId().equals(organId) && sample.atMillis() >= window(body))
+                    .mapToDouble(OpeningTask.IntakeSample::qi).sum();
+        }
+        return Math.max(0, Math.min(available(body, organId, perSecond), perSecond - contacted));
     }
 
     static Map<String, Any> consume(BodySnapshot body, Anatomy.OrganId organId, double amount) {

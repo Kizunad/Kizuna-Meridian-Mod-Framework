@@ -260,9 +260,9 @@ public final class OpeningRuntime {
     }
 
     public static BodySnapshot recordIntake(BodySnapshot body, Anatomy.OrganId organId, double qi) {
-        // 持续摄入与接触摄入均在事务候选中记录真实毛额，由原子提交复算保护证据。
+        // 记的是真实接触到的原始灵气，可以多于收进器官的量；由原子提交复算保护证据。
         OpeningTask task = body.openingTask();
-        if (task == null || !task.active() || !task.observedOrganIds().contains(organId)) {
+        if (task == null || !task.observes(organId)) {
             return body;
         }
         var samples = new ArrayList<>(task.intakeSamples());

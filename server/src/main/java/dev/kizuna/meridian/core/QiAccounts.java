@@ -70,6 +70,11 @@ final class QiAccounts {
         return organs.get(endpoint.id()).occupiedVolume();
     }
 
+    OrganProcess process(Endpoint endpoint) {
+        // 加工中的输入占目标容量；经脉没有加工。
+        return endpoint.id() instanceof Anatomy.MeridianId ? null : organs.get(endpoint.id()).process();
+    }
+
     void replace(Endpoint endpoint, QiInventory inventory) {
         // 只改变指定可用账户，开拓、局部损伤、外壁和加工事实保持原值。
         if (endpoint.id() instanceof Anatomy.MeridianId id) {

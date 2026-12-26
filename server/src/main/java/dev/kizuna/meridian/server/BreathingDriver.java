@@ -17,6 +17,7 @@ import java.util.Comparator;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Random;
+import java.util.Set;
 import java.util.UUID;
 
 import static dev.kizuna.meridian.protocol.pb.BreathingMessages.BreathAction.*;
@@ -32,6 +33,8 @@ final class BreathingDriver<C> {
     private final List<BreathParticle> particles = new ArrayList<>();
     private final List<ParticleMotion> motions = new ArrayList<>();
     private final Random random = new Random();
+    /** 这一口气里已经记过接触的粒子；收不进的粒子留在口鼻边，呼出去再吸才能重新算。 */
+    private final Set<Integer> touchedThisBreath = new HashSet<>();
     /** 吐纳会话标识，随视图发出；宿主换会话时客户端据此不拿旧会话的序号比较。 */
     private final String sessionId = UUID.randomUUID().toString();
     private BreathControl control = BreathControl.newBuilder().setAction(HOLD).setAimX(.5).setAimY(.4).build();
@@ -429,6 +432,9 @@ final class BreathingDriver<C> {
         List<Qi> inventory = refreshParticles();
         sceneSeconds += seconds;
         boolean inhaling = action == INHALE;
+        if (action == EXHALE) {
+            touchedThisBreath.clear();
+        }
         double flowResponse = 1 - Math.exp(-seconds * 2.5);
         suction += ((inhaling ? 1 : 0) - suction) * flowResponse;
         // 自动呼气平缓排出，不吹散粒子：同样长的一口呼气会把吸来的粒子全推回场景边缘，
@@ -498,6 +504,9 @@ final class BreathingDriver<C> {
                     motion.vx = motion.vy = motion.vz = 0;
                     continue;
                 }
+                if (!touchedThisBreath.contains(particle.getId()) && recordTouch(particle.getAttribute())) {
+                    touchedThisBreath.add(particle.getId());
+                }
             }
 
             // 在局部观察区边缘缓慢折返，保留粒子身份和库存，不把吹出边界当作销毁。
@@ -538,19 +547,13 @@ final class BreathingDriver<C> {
             String organId = profile.getOrgans(organIndex).getOrganId();
             for (GatheringChoice choice : captureChoices(profile, choices, organId, attribute)) {
                 try {
-                    double samplingVolume = profile.getParticleVolumeBlocks();
-                    if (automatic) {
-                        samplingVolume *= profile.getAutomatic().getCaptureEfficiency();
-                    }
-                    absorbedQi += session.capture(choice, samplingVolume);
+                    absorbedQi += session.capture(choice, samplingVolume());
                     lastOrgan = (organIndex + 1) % profile.getOrgansCount();
                     failure = FAILURE_CODE_UNSPECIFIED;
                     return true;
                 } catch (MeridianErrors.GatheringRejected rejection) {
                     // 一个器官满了就尝试其他入口；没收到的粒子保留，等待后续空间或来源变化。
-                    if (rejection.code() != CAPACITY_EXCEEDED && rejection.code() != MODULE_UNAVAILABLE
-                            && rejection.code() != INSUFFICIENT_QI && rejection.code() != ENVIRONMENT_UNAVAILABLE
-                            && rejection.code() != ENVIRONMENT_INTERVAL_INVALID) {
+                    if (!keepsParticle(rejection.code())) {
                         throw rejection;
                     }
                     captureFailure = rejection.code();
@@ -558,6 +561,49 @@ final class BreathingDriver<C> {
             }
         }
         failure = captureFailure;
+        return false;
+    }
+
+    private static boolean keepsParticle(FailureCode code) {
+        // 满了、失能、来源不足这几种只是这一颗没收成，粒子留着，吐纳不停。
+        return code == CAPACITY_EXCEEDED || code == MODULE_UNAVAILABLE || code == INSUFFICIENT_QI
+                || code == ENVIRONMENT_UNAVAILABLE || code == ENVIRONMENT_INTERVAL_INVALID;
+    }
+
+    private double samplingVolume() {
+        // 自动吐纳每颗只算可信内容声明的那一部分。
+        if (automatic) {
+            return profile.getParticleVolumeBlocks() * profile.getAutomatic().getCaptureEfficiency();
+        }
+        return profile.getParticleVolumeBlocks();
+    }
+
+    private boolean recordTouch(String attribute) {
+        // 全部入口都收不进时才走到这里；开脉认真实吸到的气，不要求身体还有空位。
+        var task = session.read().openingTask();
+        if (task == null) {
+            return false;
+        }
+        var choices = session.view().getChoicesList();
+        for (BreathingOrgan organ : profile.getOrgansList()) {
+            if (!task.observes(new Anatomy.OrganId(organ.getOrganId()))) {
+                continue;
+            }
+            // 接触量只看浓度和器官，同一器官的几条配方算出来一样，取头一条。
+            var choice = captureChoices(profile, choices, organ.getOrganId(), attribute).stream().findFirst();
+            if (choice.isEmpty()) {
+                continue;
+            }
+            try {
+                session.touch(choice.get(), samplingVolume());
+                return true;
+            } catch (MeridianErrors.GatheringRejected rejection) {
+                // 这个器官失能、当秒上限用完或来源没了就换下一个；其余故障照旧交给宿主。
+                if (!keepsParticle(rejection.code())) {
+                    throw rejection;
+                }
+            }
+        }
         return false;
     }
 

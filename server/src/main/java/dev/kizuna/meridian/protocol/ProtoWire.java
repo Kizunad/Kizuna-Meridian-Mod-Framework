@@ -8,6 +8,8 @@ import dev.kizuna.meridian.error.MeridianErrors;
 import dev.kizuna.meridian.error.MeridianErrors.Protocol;
 
 import java.io.IOException;
+import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -116,7 +118,72 @@ public final class ProtoWire {
         recent.add(message);
     }
 
+    /**
+     * 一条校验通过的消息，连同它每个直属子消息各占多少个字段值。只交给 {@link #validateAfter} 当「上一份」用。
+     * 计数按字段记，下标和重复字段的位置一致；不可变消息的计数不会变。
+     */
+    record Checked(Message message, Map<Descriptors.FieldDescriptor, List<Integer>> childValues) { }
+
+    /**
+     * 和 {@link #validate} 同一套规则、同一个总量上限，另外给出下次可用的计数。
+     * 和上一份同字段同位置是同一个实例的子消息已经校验过，深度也相同，只从总量里扣掉它的字段值数，不再逐个检查。
+     */
+    static Checked validateAfter(Message message, Checked previous) {
+        // 内容相同的另一个实例不算同一份，照样完整检查；没有上一份就是完整校验。
+        require(message != null, Protocol.NULL_MESSAGE);
+        require(message.getSerializedSize() <= MeridianProtocol.MAX_PAYLOAD_BYTES, Protocol.OVERSIZED_MESSAGE);
+        var children = new Children(previous);
+        validateMessage(message, 0, new int[] {MeridianProtocol.MAX_FIELD_VALUES}, children);
+        RECENTLY_VALID.get().add(message);
+        return new Checked(message, children.values);
+    }
+
+    /** 顶层消息的直属子消息：能复用的只扣数，其余照常校验并记数。 */
+    private static final class Children {
+        private final Checked previous;
+        private final Map<Descriptors.FieldDescriptor, List<Integer>> values = new HashMap<>();
+
+        private Children(Checked previous) {
+            this.previous = previous;
+        }
+
+        private void validate(FieldRule rule, List<?> messages, int[] remaining) {
+            // 位置错开只会少复用几项，不影响结果。
+            var counts = new ArrayList<Integer>(messages.size());
+            List<?> before = previousMessages(rule);
+            List<Integer> beforeCounts = previous == null ? null : previous.childValues().get(rule.field());
+            for (int index = 0; index < messages.size(); index++) {
+                Object value = messages.get(index);
+                if (beforeCounts != null && index < beforeCounts.size() && before.get(index) == value) {
+                    int count = beforeCounts.get(index);
+                    counts.add(count);
+                    remaining[0] -= count;
+                    require(remaining[0] >= 0, Protocol.TOO_MANY_FIELD_VALUES);
+                    continue;
+                }
+                int available = remaining[0];
+                validateValue(rule, value, 0, remaining);
+                counts.add(available - remaining[0]);
+            }
+            values.put(rule.field(), counts);
+        }
+
+        private List<?> previousMessages(FieldRule rule) {
+            // 单值字段当作一项的列表；上一份没有这个字段时没有计数，不会用到这里的缺省实例。
+            if (previous == null) {
+                return List.of();
+            }
+            Object value = previous.message().getField(rule.field());
+            return rule.repeated() ? (List<?>) value : List.of(value);
+        }
+    }
+
     private static void validateMessage(Message message, int depth, int[] remaining) {
+        // 嵌套消息和整份校验都不记子消息。
+        validateMessage(message, depth, remaining, null);
+    }
+
+    private static void validateMessage(Message message, int depth, int[] remaining, Children children) {
         // 当前精确版本拒绝未知字段，防止映射为核心值时静默丢失尚不理解的身体数据。
         require(depth <= MeridianProtocol.MAX_RECURSION_DEPTH, Protocol.NESTING_TOO_DEEP);
         require(message.getUnknownFields().isEmpty(), Protocol.UNKNOWN_FIELDS);
@@ -141,13 +208,22 @@ public final class ProtoWire {
             if (rule.repeated()) {
                 List<?> values = (List<?>) message.getField(field);
                 require(values.size() <= MeridianProtocol.MAX_LIST_ENTRIES, rule.listTooLong());
+                if (children != null && rule.type() == Descriptors.FieldDescriptor.JavaType.MESSAGE) {
+                    children.validate(rule, values, remaining);
+                    continue;
+                }
                 for (Object value : values) {
                     validateValue(rule, value, depth, remaining);
                 }
             } else {
                 // 除前面明确列出的条件消息外，单值消息与 optional 字段必填，0/false 须显式编码。
                 require(!rule.presenceRequired() || message.hasField(field), rule.missing());
-                validateValue(rule, message.getField(field), depth, remaining);
+                Object value = message.getField(field);
+                if (children != null && rule.type() == Descriptors.FieldDescriptor.JavaType.MESSAGE) {
+                    children.validate(rule, List.of(value), remaining);
+                    continue;
+                }
+                validateValue(rule, value, depth, remaining);
             }
         }
     }

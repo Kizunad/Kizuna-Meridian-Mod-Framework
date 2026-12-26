@@ -54,6 +54,7 @@ final class BodyResourceEvents {
         List<QiTransit> pendingTransits = body.transits();
         QiInventory releasedQi = QiInventory.empty();
         long consumedUntilMillis = startMillis;
+        var idle = new PassiveQiDiffusion.Idle();
         while (!eventTimes.isEmpty()) {
             long eventMillis = eventTimes.pollFirst();
             QiInventory holdingLoss = OpeningQiConsumption.consume(body, accounts, eventMillis - consumedUntilMillis);
@@ -64,7 +65,8 @@ final class BodyResourceEvents {
             releasedQi = QiAccounting.credit(releasedQi, processingLoss);
             pendingTransits = QiTransport.arrive(body, accounts, pendingTransits, eventMillis);
             pendingTransits = OpeningGuidance.dispatchDue(body, accounts, pendingTransits, eventMillis);
-            pendingTransits = PassiveQiDiffusion.dispatchDue(body, accounts, pendingTransits, passiveConnections, eventMillis);
+            pendingTransits = PassiveQiDiffusion.dispatchDue(body, accounts, pendingTransits, passiveConnections,
+                    idle, eventMillis);
             for (QiTransit transit : pendingTransits) {
                 // 新批次可在本次长区间内继续到达和扩散，分段推进与批量推进使用同一事件序列。
                 long arrivalMillis = transit.arrivalMillis();

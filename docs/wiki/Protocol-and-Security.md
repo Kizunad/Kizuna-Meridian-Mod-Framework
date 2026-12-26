@@ -8,7 +8,7 @@
 
 内部视图使用 `BodyViewRequest` 请求/撤销订阅；`BodyViewUpdate` 的 `request_id`、`failure`、`introspection` 表达回执和当前授权视图。宿主决定权限，基础体表检视与修炼订阅分开。界面隐藏不替代服务端对吐纳、内观和开脉的授权。
 
-接触摄入 `BodyCommand.capture_qi = 22` 只允许可信宿主在确认粒子接触后调用 `handleCapturedQi`。普通 `handle` 即使收到合法 Protobuf 且宿主普通授权放行，也返回 `ACCESS_DENIED`；不得把可信入口直接注册到玩家网络通道。命令引用器官、配方版本和宿主配置的采样体积，实际剂量由锁定环境浓度计算；`CommandReceipt.qi_capture = 10` 保存配方及瞬时环境交换。相同请求重放不会再次扣账或发放产物。
+接触摄入 `BodyCommand.capture_qi = 22` 只允许可信宿主在确认粒子接触后调用 `handleCapturedQi`。普通 `handle` 即使收到合法 Protobuf 且宿主普通授权放行，也返回 `ACCESS_DENIED`；不得把可信入口直接注册到玩家网络通道。`contact_only = 5` 表示器官已满、吸到又原样呼回，只留开脉收据，同样由事务从旧状态复算。命令引用器官、配方版本和宿主配置的采样体积，实际剂量由锁定环境浓度计算；`CommandReceipt.qi_capture = 10` 保存配方及瞬时环境交换。相同请求重放不会再次扣账或发放产物。
 
 按照 Kizuna 各框架的惯例，跨模组、跨语言和宿主边界使用 `.proto` 定义消息，通过 `protoc` 生成类型。这里不再使用 TypeBox → JSON Schema 方案，也不手工维护一套 JSON 协议。
 

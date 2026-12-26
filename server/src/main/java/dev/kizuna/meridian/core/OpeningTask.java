@@ -33,7 +33,7 @@ public record OpeningTask(MeridianOpeningRule rule, String actionInstanceId,
 
     public record IntakeSample(Anatomy.OrganId organId, long atMillis, double qi) {
         public IntakeSample {
-            // 只记录已入器官的环境摄入，不将加工输出、在途或内腔搬运算成新供给。
+            // 只记录真实接触到的环境灵气，器官已满没收进去的也算；加工输出、在途和内腔搬运不算新供给。
             MeridianErrors.required(organId, MeridianErrors.Data.ORGAN_ID_REQUIRED);
             DataChecks.positive(qi, "开拓摄入证据");
             if (atMillis < 0) {
@@ -45,6 +45,11 @@ public record OpeningTask(MeridianOpeningRule rule, String actionInstanceId,
     public boolean active() {
         // 终止状态继续供界面查看，但不能继续占用动作。
         return status == Status.PREPARING || status == Status.HOLDING;
+    }
+
+    public boolean observes(Anatomy.OrganId organId) {
+        // 只有进行中的任务收摄入证据，且只认规则点名的器官。
+        return active() && observedOrganIds.contains(organId);
     }
 
     public OpeningTask progress(long held, Status nextStatus, List<IntakeSample> samples) {

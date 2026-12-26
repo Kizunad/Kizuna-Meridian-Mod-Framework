@@ -463,6 +463,13 @@ public final class GatheringSession<C> implements AutoCloseable {
         return storedOutput / efficiency;
     }
 
+    void touch(GatheringChoice selected, double sampleVolumeBlocks) {
+        // 器官满了收不进：吸到的原样呼回来源，只给进行中的开脉留摄入证据。
+        execute(BodyCommand.newBuilder().setCaptureQi(CaptureQi.newBuilder().setOrganId(selected.getOrganId())
+                .setRecipeId(selected.getRecipe().getId()).setRecipeVersion(selected.getRecipe().getVersion())
+                .setSampleVolumeBlocks(sampleVolumeBlocks).setContactOnly(true /* contactOnly */)));
+    }
+
     private void recordRouted(BodySnapshot beforeBody, BodyMessages.OrganRecipe recipe, double storedOutput) {
         // 配方写了去处的产物不经运输、当场就进了经脉，照样算进入脉统计；按这次实际炼出的量把配方产物等比放大。
         double recipeOutput = GatheringChoices.total(recipe.getOutput());

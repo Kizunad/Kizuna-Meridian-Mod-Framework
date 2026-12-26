@@ -409,7 +409,7 @@ message OpeningEffort {
 message OpeningIntakeSample {
   string organ_id = 1;
   int64 at_millis = 2;
-  double qi = 3; // 仅来自成功提交的环境摄入。
+  double qi = 3; // 口鼻真实接触到的原始灵气；含器官已满而没收进去的部分，不是余额。
 }
 
 enum OpeningTaskStatus {

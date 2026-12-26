@@ -11,7 +11,6 @@ import java.util.function.Function;
 /** 数据值校验，不包含伤害、成长或宿主权限规则。 */
 final class DataChecks {
     static final int MAX_MODULE_TAGS = 16;
-    private static final java.util.regex.Pattern LOCAL_ID = java.util.regex.Pattern.compile("[a-z0-9_.-]+");
 
     private DataChecks() {
         // 校验仅使用静态方法，不需要工具类实例。
@@ -26,9 +25,22 @@ final class DataChecks {
 
     static void localId(String value) {
         // 高频身体校验复用格式规则；局部ID不接受跨内容包的命名空间。
-        if (value == null || !LOCAL_ID.matcher(value).matches()) {
+        if (value == null || value.isEmpty() || !idCharacters(value, 0, value.length())) {
             throw MeridianErrors.invalid(Data.LOCAL_ID_FORMAT);
         }
+    }
+
+    static boolean idCharacters(String value, int from, int to) {
+        // 等同 [a-z0-9_.-]*；身体构造一次要查上百个 ID，逐字符比正则引擎省。
+        for (int index = from; index < to; index++) {
+            char current = value.charAt(index);
+            boolean allowed = current >= 'a' && current <= 'z' || current >= '0' && current <= '9'
+                    || current == '_' || current == '.' || current == '-';
+            if (!allowed) {
+                return false;
+            }
+        }
+        return true;
     }
 
     static void nonNegative(double value, String label) {
