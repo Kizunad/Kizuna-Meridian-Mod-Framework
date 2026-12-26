@@ -680,6 +680,17 @@
       ]
     },
     {
+      "id": "hidden-weapons",
+      "directory": "Kizuna-Meridian-Hidden-Weapons-Addon",
+      "project": "kizuna-meridian-hidden-weapons-addon",
+      "kz": {"branch": "main",
+        "gametest": [{"task": ":runGametest", "runDirectory": "build/{name}", "arguments": ["-PgametestRunDir=build/{name}"]}],
+        "client": {"throw": {"task": ":runClientGametest", "runDirectory": "build/{name}", "arguments": ["-PclienttestRunDir=build/{name}"], "ok": {"report": "build/hidden-weapons-client-results.txt"}}}},
+      "modules": [
+        {"path": "", "candidate": "mod", "runtime": "mod", "coordinate": "dev.kizuna.meridian.hiddenweapons:kizuna-meridian-hidden-weapons-addon"}
+      ]
+    },
+    {
       "id": "combo",
       "directory": "Kizuna-Meridian-Combo-Addon",
       "project": "kizuna-meridian-combo-addon",
@@ -724,6 +735,17 @@
       "kz": {"branch": "main", "gametest": [{"task": ":runGametest", "runDirectory": "build/{name}", "arguments": ["-PgametestRunDir=build/{name}"]}]},
       "modules": [
         {"path": "", "candidate": "mod", "runtime": "mod", "coordinate": "dev.kizuna.meridian.escort:kizuna-meridian-escort-addon"}
+      ]
+    },
+    {
+      "id": "vehicles",
+      "directory": "Kizuna-Meridian-Vehicles-Addon",
+      "project": "kizuna-meridian-vehicles",
+      "kz": {"branch": "main",
+        "gametest": [{"task": ":runGametest", "runDirectory": "build/{name}", "arguments": ["-PgametestRunDir=build/{name}"]}],
+        "client": {"vehicles": {"task": ":runClientGametest", "runDirectory": "build/{name}", "arguments": ["-PclienttestRunDir=build/{name}"], "ok": {"report": "build/vehicles-client-results.txt"}}}},
+      "modules": [
+        {"path": "", "candidate": "mod", "runtime": "mod", "coordinate": "dev.kizuna.meridian.vehicles:kizuna-meridian-vehicles"}
       ]
     }
   ]
