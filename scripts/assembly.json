@@ -732,7 +732,9 @@
       "id": "escort",
       "directory": "Kizuna-Meridian-Escort-Addon",
       "project": "kizuna-meridian-escort-addon",
-      "kz": {"branch": "main", "gametest": [{"task": ":runGametest", "runDirectory": "build/{name}", "arguments": ["-PgametestRunDir=build/{name}"]}]},
+      "kz": {"branch": "main",
+        "gametest": [{"task": ":runGametest", "runDirectory": "build/{name}", "arguments": ["-PgametestRunDir=build/{name}"]}],
+        "client": {"film": {"task": ":runClientGametest", "runDirectory": "build/{name}", "arguments": ["-PclienttestRunDir=build/{name}"], "ok": {"report": "build/escort-client-results.txt"}}}},
       "modules": [
         {"path": "", "candidate": "mod", "runtime": "mod", "coordinate": "dev.kizuna.meridian.escort:kizuna-meridian-escort-addon"}
       ]
