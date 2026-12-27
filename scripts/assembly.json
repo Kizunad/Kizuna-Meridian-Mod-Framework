@@ -134,6 +134,15 @@
       ]
     },
     {
+      "id": "bs3d-worktools",
+      "directory": "bs3d-Worktools-Addon",
+      "project": "bs3d-worktools-addon",
+      "kz": {"branch": "main", "gametest": [{"task": ":runGametest", "runDirectory": "build/{name}", "arguments": ["-PgametestRunDir=build/{name}"]}], "client": {"screens": {"task": ":runClientGametest", "runDirectory": "build/{name}", "arguments": ["-PclienttestRunDir=build/{name}"], "ok": {"screenshots": "build/{name}/screenshots"}}, "baseline": {"task": ":runClientBaseline", "runDirectory": "build/{name}", "arguments": ["-PclienttestRunDir=build/{name}"], "ok": {"screenshots": "build/{name}/screenshots"}}, "film": {"task": ":runClientGametest", "runDirectory": "build/{name}", "arguments": ["-PclienttestRunDir=build/{name}", "-PworktoolsFilm"], "ok": {"screenshots": "build/{name}/screenshots"}}}},
+      "modules": [
+        {"path": "", "candidate": "mod", "runtime": "mod"}
+      ]
+    },
+    {
       "id": "mob-inventory",
       "directory": "Kizuna-Meridian-Mob-Inventory-Addon",
       "project": "kizuna-meridian-mob-inventory-addon",
@@ -489,7 +498,7 @@
     },
     {
       "id": "decor",
-      "version": "0.1.1",
+      "version": "0.1.2",
       "directory": "Kizuna-Meridian-Decor-Addon",
       "project": "kizuna-meridian-decor-addon",
       "kz": {"branch": "main", "gametest": [{"task": ":runGametest", "runDirectory": "build/{name}", "arguments": ["-PgametestRunDir=build/{name}"]}], "client": {"decor": {"task": ":runClientGametest", "runDirectory": "build/{name}", "arguments": ["-PclienttestRunDir=build/{name}"], "ok": {"report": "build/decor-client-results.txt"}}}},
