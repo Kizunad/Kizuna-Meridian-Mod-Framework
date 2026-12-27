@@ -489,6 +489,7 @@
     },
     {
       "id": "decor",
+      "version": "0.1.1",
       "directory": "Kizuna-Meridian-Decor-Addon",
       "project": "kizuna-meridian-decor-addon",
       "kz": {"branch": "main", "gametest": [{"task": ":runGametest", "runDirectory": "build/{name}", "arguments": ["-PgametestRunDir=build/{name}"]}], "client": {"decor": {"task": ":runClientGametest", "runDirectory": "build/{name}", "arguments": ["-PclienttestRunDir=build/{name}"], "ok": {"report": "build/decor-client-results.txt"}}}},
@@ -547,6 +548,18 @@
       "kz": {"branch": "main", "gametest": [{"task": ":fabric:runGametest", "runDirectory": "fabric/build/{name}", "arguments": ["-PgametestRunDir=build/{name}"]}]},
       "modules": [
         {"path": "shared", "candidate": "library", "runtime": "library"},
+        {"path": "server", "candidate": "library", "runtime": "library"},
+        {"path": "fabric", "candidate": "mod", "runtime": "mod"}
+      ]
+    },
+    {
+      "id": "wild-beasts",
+      "directory": "Kizuna-Meridian-Wild-Beasts-Addon",
+      "project": "kizuna-meridian-wild-beasts-addon",
+      "kz": {"branch": "main",
+        "gametest": [{"task": ":fabric:runGametest", "runDirectory": "fabric/build/gametest"}],
+        "client": {"horse": {"task": ":fabric:runClientGametest", "arguments": ["-PbeastFilm=horse"], "runDirectory": "fabric/build/clienttest", "ok": {"screenshots": "fabric/build/clienttest/screenshots"}}}},
+      "modules": [
         {"path": "server", "candidate": "library", "runtime": "library"},
         {"path": "fabric", "candidate": "mod", "runtime": "mod"}
       ]
@@ -748,18 +761,6 @@
         "client": {"vehicles": {"task": ":runClientGametest", "runDirectory": "build/{name}", "arguments": ["-PclienttestRunDir=build/{name}"], "ok": {"report": "build/vehicles-client-results.txt"}}}},
       "modules": [
         {"path": "", "candidate": "mod", "runtime": "mod", "coordinate": "dev.kizuna.meridian.vehicles:kizuna-meridian-vehicles"}
-      ]
-    },
-    {
-      "id": "wild-beasts",
-      "directory": "Kizuna-Meridian-Wild-Beasts-Addon",
-      "project": "kizuna-meridian-wild-beasts-addon",
-      "kz": {"branch": "main",
-        "gametest": [{"task": ":fabric:runGametest", "runDirectory": "fabric/build/gametest"}],
-        "client": {"horse": {"task": ":fabric:runClientGametest", "arguments": ["-PbeastFilm=horse"], "runDirectory": "fabric/build/clienttest", "ok": {"screenshots": "fabric/build/clienttest/screenshots"}}}},
-      "modules": [
-        {"path": "server", "candidate": "library", "runtime": "library"},
-        {"path": "fabric", "candidate": "mod", "runtime": "mod"}
       ]
     },
     {
