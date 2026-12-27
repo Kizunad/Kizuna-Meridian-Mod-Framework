@@ -747,6 +747,27 @@
       "modules": [
         {"path": "", "candidate": "mod", "runtime": "mod", "coordinate": "dev.kizuna.meridian.vehicles:kizuna-meridian-vehicles"}
       ]
+    },
+    {
+      "id": "wild-beasts",
+      "directory": "Kizuna-Meridian-Wild-Beasts-Addon",
+      "project": "kizuna-meridian-wild-beasts-addon",
+      "kz": {"branch": "main",
+        "gametest": [{"task": ":fabric:runGametest", "runDirectory": "fabric/build/gametest"}],
+        "client": {"horse": {"task": ":fabric:runClientGametest", "arguments": ["-PbeastFilm=horse"], "runDirectory": "fabric/build/clienttest", "ok": {"screenshots": "fabric/build/clienttest/screenshots"}}}},
+      "modules": [
+        {"path": "server", "candidate": "library", "runtime": "library"},
+        {"path": "fabric", "candidate": "mod", "runtime": "mod"}
+      ]
+    },
+    {
+      "id": "condensed-shell",
+      "directory": "Kizuna-Meridian-Condensed-Shell-Addon",
+      "project": "kizuna-meridian-condensed-shell-addon",
+      "kz": {"branch": "main", "gametest": [{"task": ":runGametest", "runDirectory": "build/{name}", "arguments": ["-PgametestRunDir=build/{name}"]}]},
+      "modules": [
+        {"path": "", "candidate": "mod", "runtime": "mod", "coordinate": "dev.kizuna.meridian.condensedshell:kizuna-meridian-condensed-shell-addon"}
+      ]
     }
   ]
 }
