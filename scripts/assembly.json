@@ -780,6 +780,43 @@
       "modules": [
         {"path": "", "candidate": "mod", "runtime": "mod", "coordinate": "dev.kizuna.meridian.condensedshell:kizuna-meridian-condensed-shell-addon"}
       ]
+    },
+    {
+      "id": "sealed-chests",
+      "directory": "Kizuna-Meridian-Sealed-Chests-Addon",
+      "project": "kizuna-meridian-sealed-chests-addon",
+      "kz": {
+        "branch": "main",
+        "gametest": [
+          {
+            "task": ":runGametest",
+            "runDirectory": "build/{name}",
+            "arguments": [
+              "-PgametestRunDir=build/{name}"
+            ]
+          }
+        ],
+        "client": {
+          "scenes": {
+            "task": ":runClientGametest",
+            "runDirectory": "build/{name}",
+            "arguments": [
+              "-PclienttestRunDir=build/{name}"
+            ],
+            "ok": {
+              "report": "build/clienttest-results.txt"
+            }
+          }
+        }
+      },
+      "modules": [
+        {
+          "path": "",
+          "candidate": "mod",
+          "runtime": "mod",
+          "coordinate": "dev.kizuna.meridian.sealedchests:kizuna-meridian-sealed-chests-addon"
+        }
+      ]
     }
   ]
 }
